@@ -19,6 +19,8 @@
   function molsBy(c, s, u, order) {
     order.forEach(function (nm) { var k = s.kindIx(nm); for (var i = 0; i < s.N; i++) if (s.K[i] === k) D.mol(c, nm, s.X[i], s.Y[i], s.A[i], u); });
   }
+  /* the water round the ions, faint, so that an ion is never lost among the water it moves in */
+  function faintWater(c, s, u) { var k = s.kindIx('water'); for (var i = 0; i < s.N; i++) if (s.K[i] === k) D.mol(c, 'water', s.X[i], s.Y[i], s.A[i], u, .4); }
   function scene(sim, rules, o) {
     var tr = Sim.Track(sim, rules);
     return Object.assign({ W: sim.w, H: sim.h, seek: function (t) { tr.seek(t); }, to: function (t) { tr.to(t); }, idle: function (d) { tr.idle(d); } }, o);
@@ -30,16 +32,36 @@
      carrier holds: a particle that enters either shape is put back on its edge */
   function keepClear(cx, cy, u, E) {
     var ax = 3.45 * u, ay = 2.9 * u;
-    return function (s) {
+    /* a particle that meets either shape bounces off its surface, as off any solid: its speed keeps, its direction is mirrored
+       at the surface's own normal */
+    function off(s, i, nx, ny) { var l = Math.sqrt(nx * nx + ny * ny) || 1; nx /= l; ny /= l; var v = s.VX[i] * nx + s.VY[i] * ny; if (v < 0) { s.VX[i] -= 2 * v * nx; s.VY[i] -= 2 * v * ny; } }
+    var fn = function (s) {
       for (var i = 0; i < s.N; i++) {
         var dx = s.X[i] - cx, dy = s.Y[i] - cy, q = dx * dx / (ax * ax) + dy * dy / (ay * ay);
-        if (q < 1 && q > 0) { var f = 1 / Math.sqrt(q); s.X[i] = cx + dx * f; s.Y[i] = cy + dy * f; s.VX[i] = Math.abs(s.VX[i]) * (dx < 0 ? -1 : 1); s.VY[i] = Math.abs(s.VY[i]) * (dy < 0 ? -1 : 1); }
+        if (q < 1 && q > 0) { var f = 1 / Math.sqrt(q); s.X[i] = cx + dx * f; s.Y[i] = cy + dy * f; off(s, i, dx / (ax * ax), dy / (ay * ay)); }
         if (E) {
           var ex = s.X[i] - E.x, ey = s.Y[i] - E.y, d2 = ex * ex + ey * ey;
-          if (d2 < E.r * E.r && d2 > 0) { var g = (E.r + 1) / Math.sqrt(d2); s.X[i] = E.x + ex * g; s.Y[i] = E.y + ey * g; s.VX[i] = -Math.abs(s.VX[i]); s.VY[i] = -Math.abs(s.VY[i]); }
+          if (d2 < E.r * E.r && d2 > 0) { var g = (E.r + 1) / Math.sqrt(d2); s.X[i] = E.x + ex * g; s.Y[i] = E.y + ey * g; off(s, i, ex, ey); }
         }
       }
     };
+    /* for tools/motion-truth.mjs: the shapes a turn can be off */
+    fn.shapes = [{ cx: cx, cy: cy, ax: ax, ay: ay }].concat(E ? [{ cx: E.x, cy: E.y, ax: E.r, ay: E.r }] : []);
+    return fn;
+  }
+
+  /* a molecule that is drawn by the scene itself (the ion in the carrier) is solid too: the particles of the simulation that meet it
+     bounce off it, as off any particle. (x, y): where it is now, r: its radius. `s.ghosts` is for tools/motion-truth.mjs */
+  function pushAside(s, x, y, r) {
+    (s.ghosts = s.ghosts || []).push({ cx: x, cy: y, r: r });
+    for (var i = 0; i < s.N; i++) {
+      if (s.TR[i] || s.ED[i]) continue;
+      var R = r + (s.RK ? s.RK[s.K[i]] : 0), dx = s.X[i] - x, dy = s.Y[i] - y, d2 = dx * dx + dy * dy;
+      if (d2 >= R * R || !d2) continue;
+      var d = Math.sqrt(d2), ux = dx / d, uy = dy / d, v = s.VX[i] * ux + s.VY[i] * uy;
+      s.X[i] = Math.max(3, Math.min(s.w - 3, x + ux * R)); s.Y[i] = Math.max(3, Math.min(s.h - 3, y + uy * R));
+      if (v < 0) { s.VX[i] -= 2 * v * ux; s.VY[i] -= 2 * v * uy; }
+    }
   }
 
   /* ==================================================================================== 1. Diffusion, step by step */
@@ -64,7 +86,7 @@
         seed: 31, w: W, h: H, hit: true,
         /* the divider is the only wall: a particle that meets the opening always crosses */
         gate: { x: W / 2, hw: 3, thin: true, blocks: function (y) { return y < H - dv.r; }, pass: function (k, y) { return y < H - dv.r ? 0 : 1; } },
-        kinds: { air: { n: [14, 40], speed: 116, tau: 1e9, r: 6 }, scent: { n: [26, 0], speed: 116, tau: 1e9, r: 6.5 } }
+        kinds: { air: { n: [14, 40], speed: 116, r: 6 }, scent: { n: [26, 0], speed: 116, r: 6.5 } }
       });
       var ringI = sim.kinds[0].n[0] + sim.kinds[0].n[1];   /* the first scent particle */
       var prof = Sim.profile(sim, 'scent', { full: 26 / (W / 2), sigma: 52, tau: 1.4, split: function () { return dv.r < H ? W / 2 : null; } });
@@ -247,7 +269,7 @@
       var sim = Sim.make({
         seed: 6, w: W, h: H, hit: true,
         gate: { x: W / 2, hw: 2.5 * u, pass: function () { return .4; } },
-        kinds: { oxygen: { n: [34, 7], speed: 62, tau: .8, through: 56, keep: [34, 99], r: 5 } }
+        kinds: { oxygen: { n: [34, 7], speed: 62, through: 62, keep: [34, 99], r: 5 } }
       });
       /* the mitochondrion uses oxygen: a molecule that reaches it is gone, and another enters at the far edge of the soil air */
       sim.onMove = function (s) {
@@ -256,7 +278,7 @@
           var dx = s.X[i] - E.x, dy = s.Y[i] - E.y;
           if (dx * dx + dy * dy < E.r * E.r) {
             s.side[0][1]--; s.side[0][0]++;
-            s.X[i] = 6; s.Y[i] = 10 + s.r() * (H - 20); s.VX[i] = Math.abs(s.VX[i]);
+            s.enter(i, 0);
           }
         }
       };
@@ -362,11 +384,11 @@
       { t: 24, h: 'The words for the exam', p: [['ig', 'The dilute solution has a **higher water potential**. The concentrated solution has a **lower water potential**.', 'card'], ['ig', 'Water moves **from higher to lower** water potential.'], ['ib', 'The direction is given with **solute concentration**, never with "water concentration": water moves from the **hypotonic** solution to the **hypertonic** solution (D2.3.2). In the 0610 exam, write dilute, concentrated and water potential.'], ['ibhl', '**Water potential** is the **potential energy** of water per unit volume. The total potential energy of water cannot be measured, so the water potential of pure water at atmospheric pressure and 20 °C is given the value 0, and other water potentials are given relative to this value, usually in kilopascals (**kPa**). Water moves from higher to lower water potential, because the potential energy of the water becomes lower as the water moves (D2.3.8, D2.3.9).']] }
     ],
     make: function () {
-      var W = 560, H = 340, u = 26, base = { ab: 0, ba: 0, on: false }, CH = Sim.channels(lanes(H), 17, .02, 16, .5);
+      var W = 560, H = 340, u = 26, base = { ab: 0, ba: 0, on: false }, CH = Sim.channels(lanes(H), 17, .006, 16, .5);
       var sim = Sim.make({
         seed: 16, w: W, h: H, hit: true,
         gate: { x: W / 2, hw: 2.5 * u, lane: CH.lane, pass: function (k, y, dir, s) { return k === 'water' ? CH.pass(y, dir, s) : 0; } },
-        kinds: { water: { n: [60, 28], speed: 56, tau: .8, through: 118, keep: [60, 28], r: 5.4 }, sucrose: { n: [3, 15], speed: 22, tau: .5, r: 14 } }
+        kinds: { water: { n: [60, 28], speed: 56, through: 56, keep: [60, 28], r: 5.4 }, sucrose: { n: [3, 15], speed: 22, r: 14, solid: true } }
       });
       /* the counters start at zero when the step about crossing starts */
       var ghosts = [];
@@ -377,6 +399,7 @@
       }
       /* the two ringed molecules are solid too: the others move aside for them, and stay on their own side of the membrane */
       sim.onMove = function (s) {
+        s.ghosts = ghosts.map(function (g) { return { cx: g[0][0], cy: g[0][1], r: g[1] }; });
         ghosts.forEach(function (g) {
           for (var i = 0; i < s.N; i++) {
             if (s.TR[i]) continue;
@@ -391,12 +414,13 @@
       };
       /* the two molecules to follow in step 2: one water molecule crosses, one sucrose molecule hits the membrane and moves away */
       function followW(t) {
-        var k = ease(seg(t, 7.8, 12)), x = lerp(W / 2 - 150, W / 2 + 122, k);
-        return [x, CH.lines[0] + 9 * clamp((Math.abs(x - W / 2) - 76) / 40) * Math.sin(k * 7)];   /* on the line of a channel while it crosses */
+        var k = seg(t, 7.8, 12), x = lerp(W / 2 - 150, W / 2 + 122, k);
+        return [x, CH.lines[0]];   /* straight along the line of a channel, at one speed, as a molecule that has hit nothing */
       }
       function followS(t) {
-        var a = ease(seg(t, 7.8, 10)), b = ease(seg(t, 10, 12.6));
-        return [lerp(lerp(W / 2 + 156, W / 2 + 2.5 * u + 16, a), W / 2 + 150, b), lerp(lerp(262, 250, a), 268, b)];
+        /* straight to the membrane at one speed, off it (mirrored), and straight away */
+        var a = seg(t, 7.8, 10), b = seg(t, 10, 12.6);
+        return [lerp(lerp(W / 2 + 156, W / 2 + 2.5 * u + 16, a), W / 2 + 150, b), lerp(lerp(262, 250, a), 238, b)];
       }
       return scene(sim, rules, {
         draw: function (c, t) {
@@ -570,7 +594,7 @@
     title: 'How a protein carrier works',
     aria: 'A nitrate ion enters a protein carrier from the side of lower concentration. Energy from a mitochondrion changes the shape of the carrier, the ion is released on the side of higher concentration, and the carrier returns to its first shape.',
     pills: [['l', 'Lower concentration side:'], ['r', 'Higher concentration side:']],
-    key: [['nitrate', 'nitrate ion'], ['carrier', 'protein carrier'], ['energy', 'energy from respiration', [1]], ['net', 'movement against the gradient', [2]]],
+    key: [['nitrate', 'nitrate ion'], ['water', 'water molecule'], ['carrier', 'protein carrier'], ['energy', 'energy from respiration', [1]], ['net', 'movement against the gradient', [2]]],
     notes: [['The mitochondrion is drawn much smaller than it really is.']],
     /* its two concentrations are the longest names in the lab: bands of three lines, as the station's own picture
        (27 Nov 2026: in a 1366 px window "outside the cell: lower concentration of nitrate ions" ran over "protein carrier") */
@@ -587,19 +611,23 @@
       var sim = Sim.make({
         seed: 9, w: W, h: H, hit: true,
         gate: { x: W / 2, hw: 2.5 * u, pass: function () { return 0; } },
-        kinds: { nitrate: { n: [4, 15], speed: 34, tau: .4, r: 6.5 } }
+        kinds: { water: { n: [12, 12], speed: 46, r: 4.5 }, nitrate: { n: [4, 15], speed: 34, r: 6.5 } }
       });
-      sim.onMove = keepClear(cx, cy, u, E);
+      var clear = keepClear(cx, cy, u, E), now = 0;
+      sim.onMove = function (s) { s.ghosts = []; clear(s); var p = ionPos(now); pushAside(s, p[0], p[1], 7.5); };
+      sim.onMove.shapes = clear.shapes;
+      function rules(t) { now = t; }
       /* cause, then effect: the energy reaches the carrier, and then the carrier changes shape */
       function shape(t) { return ease(seg(t, 8, 10.2)) * (1 - ease(seg(t, 18.6, 21))); }
       function ionPos(t) {
         var ax = cx - 170, ay = cy + 8;
-        if (t < 3.6) { var k = ease(seg(t, .5, 3.6)); return [lerp(ax, cx - 2, k), lerp(ay, cy, k)]; }
+        if (t < 3.6) { var k = seg(t, .5, 3.6); return [lerp(ax, cx - 2, k), lerp(ay, cy, k)]; }
         if (t < 12.4) return [cx - 2 + 4 * ease(seg(t, 8, 10.2)), cy];
-        var q = ease(seg(t, 12.4, 16)), d = Math.max(0, t - 16);
-        return [lerp(cx + 2, cx + 168, q) + 14 * Math.sin(d * .6), lerp(cy, cy - 34, q) + 7 * Math.sin((t - 12.4) * 1.4) * q + 12 * Math.sin(d * .45)];
+        /* released: it leaves in a straight line, as a particle that has hit nothing, and passes out of the picture */
+        var q = seg(t, 12.4, 16), d = Math.max(0, t - 16);
+        return [lerp(cx + 2, cx + 168, q) + 46.1 * d, lerp(cy, cy - 34, q) - 9.4 * d];
       }
-      return scene(sim, null, {
+      return scene(sim, rules, {
         draw: function (c, t) {
           D.frame(c, 0, 0, W, H, 16, function () {
             D.ground(c, 0, 0, W / 2, H, C.water0, C.water1);
@@ -615,7 +643,7 @@
               c.fillStyle = rg; c.beginPath(); c.arc(ex, ey, 22, 0, D.TAU); c.fill(); c.restore();
             }
             D.carrier(c, cx, cy, u, shape(t), seg(t, 7.9, 8.5) * (1 - seg(t, 12, 12.8)));
-            molsBy(c, sim, u, ['nitrate']);
+            faintWater(c, sim, u); molsBy(c, sim, u, ['nitrate']);
             var p = ionPos(t), ra = 1 - seg(t, 18, 19);
             D.mol(c, 'nitrate', p[0], p[1], t * .6, u);
             if (ra > 0) { c.strokeStyle = 'rgba(255,245,200,' + (.95 * ra).toFixed(3) + ')'; c.lineWidth = 1.6; c.beginPath(); c.arc(p[0], p[1], 15, 0, D.TAU); c.stroke(); }
@@ -688,5 +716,5 @@
     return box;
   });
 
-  global.MemFilms = { lanes: lanes, molsBy: molsBy, keepClear: keepClear, rootHairCell: rootHairCell, soil: soil, grain: grain };
+  global.MemFilms = { lanes: lanes, faintWater: faintWater, pushAside: pushAside, molsBy: molsBy, keepClear: keepClear, rootHairCell: rootHairCell, soil: soil, grain: grain };
 })(window);

@@ -212,6 +212,8 @@
     amylase: '<path fill="#E2A07C" stroke="#96462A" stroke-width="1" d="M27 1H12C7.6 1 4.4 2.6 3.6 4.8H13v4.4H3.6C4.4 11.4 7.6 13 12 13h15z"/>',
     flow: '<path fill="rgba(170,225,255,.9)" d="M2 5h15V1.6L26 7l-9 5.4V9H2z"/>',
     /* the arrows: the net movement (one wide arrow), and the crossings each way (two thin ones) */
+    /* a force drawn as a bar with a flat end, so that it is never read as a movement */
+    pressbar: '<path fill="none" stroke="#FFFFFF" stroke-width="2.6" d="M4 7h16M20 2.4v9.2"/>',
     press: '<path fill="#B7193F" stroke="#FFFFFF" stroke-width=".7" d="M2 5.7h14V2.3L26 7l-10 4.7V8.3H2z"/>',
     net: '<path fill="#FFF3C4" stroke="#0E1D2E" stroke-width=".8" d="M2 5h15V1.6L26 7l-9 5.4V9H2z"/>',
     ways: '<path fill="#FFFFFF" d="M3 3h17V.8L26 4l-6 3.2V5H3z"/><path fill="#FFFFFF" d="M25 10.4H9v1.8L3 9.5l6-2.7v1.8h16z"/>'

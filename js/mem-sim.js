@@ -8,14 +8,17 @@
 
    What is true here, and what is simplified (memory biology-before-pedagogy):
    - with `hit` the particles are solid: two never lie over each other, and each moves in a straight line until it hits
-     another particle or a wall (Daniel's standard, 23 Nov 2026: show the mechanism). In a gas that is the only change of
-     direction (`tau` is huge); in a liquid `tau` stands for the hits from the water molecules that are not drawn;
+     another particle or a wall: the only changes of direction (Daniel's standard, 23 Nov 2026: show the mechanism). Until
+     29 Nov 2026 a particle in a liquid also turned by itself, at random, for the hits of water that is not drawn; on the
+     screen it looked as if it had bounced off nothing (Daniel: "suddenly they bounce in the air ... there's no other
+     particle and there is no wall"). So a turn needs a thing that is drawn; where a liquid needs more hits than its few
+     molecules give, water molecules are drawn too. The proof is tools/motion-truth.mjs;
    - a `lane` of a gate is a channel: a particle that enters it stays on the channel's line until it leaves, in single file;
    - the two sides of the wall are always the SAME volume (memory concentration-pictures-equal-volumes), so the number
      of particles on a side IS its concentration;
    - with `keep` the far edge of each side is open: the rest of the room, the soil or the cytoplasm. A particle that
-     meets the far edge of a side holding more than its share leaves there, and one enters at the far edge of the other
-     side, so a gradient can last (a tissue keeps its gradients in the same way);
+     meets the far edge of a side holding more than its share leaves there, straight on out of the picture, and one enters
+     at the far edge of the other side, from out of the picture, so a gradient can last (a tissue keeps its gradients in the same way);
    - the motion is slowed down many millions of times (real gas particles move at about 500 m/s).
 
    Everything is decided by a seeded random number generator, so the same seed gives the same particles every time, and
@@ -36,18 +39,18 @@
   }
 
   /* o = { seed, w, h,
-           gate: { x, hw, pass(kindName, y, dir, sim) → chance of crossing at each meeting with the wall (0: it bounces off a
-                   wall; -1: there is no wall there, but this crossing is turned back: it leaves in a new random direction),
-                   walk?, y0?, y1?, lane?(y) → the line of the channel at y, or -1 } | null,
-                                               (walk: a doorway with depth, y0–y1: inside it a particle goes on moving at
-                                                random, so it may come back, and a longer way through takes longer)
-           kinds: { name: { n: [left, right], speed, tau, through?, r?, keep? } }, margin?, hit? }
+           gate: { x, hw, pass(kindName, y, dir, sim) → chance of crossing at each meeting with the wall (0: it bounces off
+                   the wall), lane?(y) → the line of the channel at y, or -1,
+                   door?, y0?, y1? } | null,   (door: a wall 2 × hw thick with an opening, y0–y1, right through it: in the
+                                                opening particles move in straight lines and hit each other as anywhere,
+                                                so they may come back, and a longer opening takes longer)
+           kinds: { name: { n: [left, right], speed, through?, r?, keep? } }, margin?, hit? }
      Without a gate there is one region, and n[0] particles of each kind. */
   function Sim(o) {
     this.o = o; this.w = o.w; this.h = o.h;
     /* thin: a divider with an opening, not a membrane: a particle that may pass goes straight on through, and where the divider
        does not stand (`blocks(y)` false) particles on the two sides meet and hit each other as anywhere else */
-    this.gate = o.gate ? { x: o.gate.x, hw: o.gate.hw || 2, pass: o.gate.pass || null, walk: !!o.gate.walk, y0: o.gate.y0, y1: o.gate.y1, lane: o.gate.lane || null,
+    this.gate = o.gate ? { x: o.gate.x, hw: o.gate.hw || 2, pass: o.gate.pass || null, door: !!o.gate.door, y0: o.gate.y0, y1: o.gate.y1, lane: o.gate.lane || null,
                            thin: !!o.gate.thin, blocks: o.gate.blocks || null } : null;
     this.names = Object.keys(o.kinds);
     this.kinds = this.names.map(function (k) { return o.kinds[k]; });
@@ -59,7 +62,7 @@
     this.A = new Float32Array(n); this.SP = new Float32Array(n);   /* each particle's turn on itself, and how fast */
     this.K = new Uint8Array(n); this.TR = new Int8Array(n);         /* TR: crossing the wall (+1 to the right, -1 to the left) */
     this.LN = new Float32Array(n);                                  /* the channel a crossing particle is in, or -1 */
-    this.PK = new Uint8Array(n);                                    /* parked: out of the picture (Sim.prototype.park) */
+    this.ED = new Uint8Array(n);                                    /* passing through the open far edge of a side: 1, 2 coming in at the left, the right; 3, 4 going out there (`keep`) */
     this.hit = !!o.hit;
     if (this.hit) {
       /* a grid of cells, so each particle is compared only with those near it */
@@ -80,11 +83,12 @@
   Sim.prototype.reset = function () {
     var r = this.r = rng(this.o.seed), self = this, g = this.gate, m = this.o.margin == null ? 8 : this.o.margin, i = 0;
     this.t = 0;
+    if (g) g.x = this.o.gate.x;                                     /* the wall where it began (moveWall) */
     this.ab = this.kinds.map(function () { return 0; });            /* crossed left → right */
     this.ba = this.kinds.map(function () { return 0; });            /* crossed right → left */
     this.side = this.kinds.map(function (k) { return [k.n[0], g ? k.n[1] : 0]; });
     this.trail = [];
-    this.PK.fill(0);
+    this.ED.fill(0); this.DS = null;
     this.kinds.forEach(function (k, ki) {
       [0, 1].forEach(function (s) {
         if (s && !g) return;
@@ -105,27 +109,28 @@
         }
       });
     });
+    if (this.onMove && this.onMove.shapes) this.onMove(this);          /* none starts inside a solid shape */
     if (this.hit) for (var q = 0; q < 16; q++) this.collide();       /* the first frame has no particle over another */
   };
 
   /* two solid particles that touch push apart, and each turns away. Each keeps its own speed. */
   Sim.prototype.collide = function () {
-    var n = this.N, X = this.X, Y = this.Y, VX = this.VX, VY = this.VY, TR = this.TR, K = this.K, RK = this.RK, g = this.gate, PK = this.PK;
-    var cs = this.cs, cols = this.cols, rows = this.rows, head = this.head, next = this.next, w = this.w, h = this.h, m = 3, i;
+    var n = this.N, X = this.X, Y = this.Y, VX = this.VX, VY = this.VY, TR = this.TR, K = this.K, RK = this.RK, g = this.gate;
+    var cs = this.cs, cols = this.cols, rows = this.rows, head = this.head, next = this.next, w = this.w, h = this.h, m = 3, ED = this.ED, i;
     head.fill(-1);
     for (i = 0; i < n; i++) {
-      if (TR[i] || !RK[K[i]] || PK[i]) continue;
+      if (TR[i] || !RK[K[i]] || ED[i] > 2) continue;
       var id = Math.max(0, Math.min(cols - 1, Math.floor(X[i] / cs))) + Math.max(0, Math.min(rows - 1, Math.floor(Y[i] / cs))) * cols;
       next[i] = head[id]; head[id] = i;
     }
     for (i = 0; i < n; i++) {
-      if (TR[i] || !RK[K[i]] || PK[i]) continue;
+      if (TR[i] || !RK[K[i]] || ED[i] > 2) continue;
       var ci = Math.max(0, Math.min(cols - 1, Math.floor(X[i] / cs))), cj = Math.max(0, Math.min(rows - 1, Math.floor(Y[i] / cs)));
       for (var b = Math.max(0, cj - 1); b <= Math.min(rows - 1, cj + 1); b++) {
         for (var a = Math.max(0, ci - 1); a <= Math.min(cols - 1, ci + 1); a++) {
           for (var j = head[a + b * cols]; j >= 0; j = next[j]) {
             if (j <= i) continue;
-            if (g && (X[i] < g.x) !== (X[j] < g.x) && !(g.thin && g.blocks && !g.blocks((Y[i] + Y[j]) / 2))) continue;   /* the wall stands between them */
+            if (g && (X[i] < g.x) !== (X[j] < g.x) && !(g.thin && g.blocks && !g.blocks((Y[i] + Y[j]) / 2)) && !(g.door && Y[i] > g.y0 && Y[i] < g.y1 && Y[j] > g.y0 && Y[j] < g.y1)) continue;   /* the wall stands between them */
             var dx = X[j] - X[i], dy = Y[j] - Y[i], R = RK[K[i]] + RK[K[j]], d2 = dx * dx + dy * dy;
             if (d2 >= R * R) continue;
             var d = Math.sqrt(d2) || .01, ux = d2 ? dx / d : 1, uy = d2 ? dy / d : 0, ov = (R - d) / 2;
@@ -139,10 +144,18 @@
     }
     /* a push never carries a particle out of the box or through the wall */
     for (i = 0; i < n; i++) {
-      if (TR[i] || PK[i]) continue;
-      if (Y[i] < m) Y[i] = m; else if (Y[i] > h - m) Y[i] = h - m;
-      if (X[i] < m) X[i] = m; else if (X[i] > w - m) X[i] = w - m;
-      if (g && !(g.thin && g.blocks && !g.blocks(Y[i]))) { var gL = g.x - g.hw, gR = g.x + g.hw; if (X[i] < g.x) { if (X[i] > gL) X[i] = gL; } else if (X[i] < gR) X[i] = gR; }
+      if (TR[i] || ED[i]) continue;
+      var rq = RK[K[i]] || 0, e = Math.max(m, rq);
+      if (Y[i] < e) Y[i] = e; else if (Y[i] > h - e) Y[i] = h - e;
+      if (X[i] < e) X[i] = e; else if (X[i] > w - e) X[i] = w - e;
+      if (g && g.door) {
+        /* pushed into the solid part of the wall: back to the nearest side of it */
+        if (X[i] > g.x - g.hw - rq && X[i] < g.x + g.hw + rq && (Y[i] <= g.y0 + rq || Y[i] >= g.y1 - rq)) {
+          var eX = Math.min(X[i] - (g.x - g.hw - rq), g.x + g.hw + rq - X[i]), eY = Y[i] <= g.y0 + rq ? g.y0 + rq - Y[i] : Y[i] - g.y1 + rq;
+          if (eY < eX && X[i] > g.x - g.hw && X[i] < g.x + g.hw) Y[i] = Y[i] <= g.y0 + rq ? g.y0 + rq + .5 : g.y1 - rq - .5;
+          else X[i] = X[i] < g.x ? g.x - g.hw - rq : g.x + g.hw + rq;
+        }
+      } else if (g && !(g.thin && g.blocks && !g.blocks(Y[i]))) { var so = g.thin ? rq : this.kinds[K[i]].solid && rq || 0, gL = g.x - g.hw - so, gR = g.x + g.hw + so; if (X[i] < g.x) { if (X[i] > gL) X[i] = gL; } else if (X[i] < gR) X[i] = gR; }
     }
   };
 
@@ -153,23 +166,35 @@
     return true;
   };
 
-  /* A particle taken out of the picture, into the rest of a volume too large to draw, and one put back at the far edge of a
-     side. A bag that swells by osmosis holds the same sucrose in more water: fewer sucrose molecules are in a close-up of its
-     wall, and more water molecules (the Membrane Lab's tubing, Daniel, 28 Nov 2026: "make sure that the models are correct").
-     A parked particle does not move, hit or count. */
-  Sim.prototype.park = function (i) {
-    if (this.PK[i] || this.TR[i]) return false;
-    var g = this.gate, s = g && this.X[i] >= g.x ? 1 : 0;
-    this.PK[i] = 1; this.side[this.K[i]][s]--;
-    return true;
+  /* The wall of a membrane moves (a bag of dialysis tubing that stretches): everything on each side moves with it, so no particle
+     crosses, and each side keeps its particles evenly spread over its new width. */
+  Sim.prototype.moveWall = function (x2) {
+    var g = this.gate, x1 = g.x, w = this.w;
+    if (Math.abs(x2 - x1) < .01) return;
+    for (var i = 0; i < this.N; i++) {
+      if (this.TR[i]) this.X[i] += x2 - x1;
+      else if (this.X[i] < x1) this.X[i] *= (x2 - g.hw) / (x1 - g.hw);
+      else this.X[i] = w - (w - this.X[i]) * (w - x2 - g.hw) / (w - x1 - g.hw);
+    }
+    g.x = x2;
   };
-  Sim.prototype.unpark = function (i, s) {
-    if (!this.PK[i]) return false;
-    var m = 4, a = this.r() * TAU;
-    this.PK[i] = 0; this.TR[i] = 0;
-    this.X[i] = s ? this.w - m - 1 : m + 1; this.Y[i] = m + this.r() * (this.h - 2 * m);
-    this.VX[i] = (s ? -1 : 1) * Math.abs(Math.cos(a)); this.VY[i] = Math.sin(a);
-    this.side[this.K[i]][s]++;
+  /* a particle that comes in at the far edge of a side (0 the left, 1 the right), from out of the picture, moving inwards.
+     The side's count is the caller's */
+  Sim.prototype.enter = function (i, s) {
+    var m = 3, R = this.RK ? this.RK[this.K[i]] || 6 : 6;
+    this.X[i] = s ? this.w + R : -R; this.Y[i] = m + R + this.r() * (this.h - 2 * (m + R));
+    this.VX[i] = (s ? -1 : 1) * Math.abs(this.VX[i]) || (s ? -1 : 1);
+    this.ED[i] = s ? 2 : 1;
+  };
+
+  /* is there room at (x, its own y) for this particle, clear of every other one outside the wall? */
+  Sim.prototype.free = function (i, x) {
+    var X = this.X, Y = this.Y, RK = this.RK, K = this.K;
+    for (var j = 0; j < this.N; j++) {
+      if (j === i || this.TR[j] || this.ED[j]) continue;
+      var dx = X[j] - x, dy = Y[j] - Y[i], R = (RK[K[i]] || 0) + (RK[K[j]] || 0) - 1;
+      if (dx * dx + dy * dy < R * R) return false;
+    }
     return true;
   };
 
@@ -183,70 +208,78 @@
   Sim.prototype.step = function () {
     var r = this.r, g = this.gate, w = this.w, h = this.h, heat = this.heat, m = 3;
     if (g && g.thin) { this.S0 = this.S0 || new Uint8Array(this.N); for (var q0 = 0; q0 < this.N; q0++) this.S0[q0] = this.X[q0] < g.x ? 0 : 1; }
+    if (g && g.door && !this.DS) { this.DS = new Uint8Array(this.N); for (var q3 = 0; q3 < this.N; q3++) this.DS[q3] = this.X[q3] < g.x ? 0 : 1; }
     for (var i = 0; i < this.N; i++) {
-      if (this.PK[i]) continue;
-      var ki = this.K[i], k = this.kinds[ki], sp = k.speed * heat;
+      /* e: a particle turns where its own edge meets the edge of the box or a wall, never where its middle does */
+      var ki = this.K[i], k = this.kinds[ki], sp = k.speed * heat, rr = k.r || 0, e = Math.max(m, rr);
       this.A[i] += this.SP[i] * DT * Math.max(.6, heat);
       if (this.TR[i]) {
         var dir = this.TR[i];
-        if (g.walk) {
-          /* in a doorway with depth: still at random. It leaves at either end, and only the far end counts as a crossing */
-          if (r() < DT / k.tau) { var b = r() * TAU; this.VX[i] = Math.cos(b); this.VY[i] = Math.sin(b); }
-          var ix = this.X[i] + this.VX[i] * sp * DT, iy = this.Y[i] + this.VY[i] * sp * DT;
-          if (iy < g.y0) { iy = 2 * g.y0 - iy; this.VY[i] = Math.abs(this.VY[i]); }
-          if (iy > g.y1) { iy = 2 * g.y1 - iy; this.VY[i] = -Math.abs(this.VY[i]); }
-          var wL = g.x - g.hw, wR = g.x + g.hw;
-          if (ix >= wR) {
-            this.TR[i] = 0; ix = wR + .5; this.VX[i] = Math.abs(this.VX[i]);
-            if (dir > 0) { this.ab[ki]++; this.side[ki][0]--; this.side[ki][1]++; }
-          } else if (ix <= wL) {
-            this.TR[i] = 0; ix = wL - .5; this.VX[i] = -Math.abs(this.VX[i]);
-            if (dir < 0) { this.ba[ki]++; this.side[ki][1]--; this.side[ki][0]++; }
-          }
-          this.X[i] = ix; this.Y[i] = iy;
-          continue;
-        }
         /* inside the wall: it goes on to the other side, at its own pace */
         this.X[i] += dir * (k.through || sp * .8) * DT;
-        if (this.LN[i] >= 0) this.Y[i] += (this.LN[i] - this.Y[i]) * .22;   /* in a channel: on its line */
-        else this.Y[i] += (r() - .5) * 1.4;
+        if (this.LN[i] >= 0) this.Y[i] += (this.LN[i] - this.Y[i]) * .22;   /* in a channel: on its line; between the lipids: straight on */
         if (this.Y[i] < m) this.Y[i] = m; if (this.Y[i] > h - m) this.Y[i] = h - m;
+        /* the far mouth is blocked while another particle is in front of it: it waits there */
+        if (this.hit && (dir > 0 ? this.X[i] >= g.x + g.hw : this.X[i] <= g.x - g.hw) && !this.free(i, dir > 0 ? g.x + g.hw + .5 : g.x - g.hw - .5)) {
+          this.X[i] = dir > 0 ? g.x + g.hw - .1 : g.x - g.hw + .1; continue;
+        }
         if (dir > 0 && this.X[i] >= g.x + g.hw) { this.TR[i] = 0; this.X[i] = g.x + g.hw + .5; this.VX[i] = Math.abs(this.VX[i]); this.ab[ki]++; this.side[ki][0]--; this.side[ki][1]++; }
         else if (dir < 0 && this.X[i] <= g.x - g.hw) { this.TR[i] = 0; this.X[i] = g.x - g.hw - .5; this.VX[i] = -Math.abs(this.VX[i]); this.ba[ki]++; this.side[ki][1]--; this.side[ki][0]++; }
         continue;
       }
-      if (r() < DT / k.tau) { var a = r() * TAU; this.VX[i] = Math.cos(a); this.VY[i] = Math.sin(a); }
       var nx = this.X[i] + this.VX[i] * sp * DT, ny = this.Y[i] + this.VY[i] * sp * DT;
-      if (ny < m) { ny = 2 * m - ny; this.VY[i] = Math.abs(this.VY[i]); }
-      if (ny > h - m) { ny = 2 * (h - m) - ny; this.VY[i] = -Math.abs(this.VY[i]); }
-      if (g && g.thin) {
+      if (ny < e) { ny = 2 * e - ny; this.VY[i] = Math.abs(this.VY[i]); }
+      if (ny > h - e) { ny = 2 * (h - e) - ny; this.VY[i] = -Math.abs(this.VY[i]); }
+      if (this.ED[i]) {
+        /* through an open far edge: straight on, out of the picture or into it */
+        var ed = this.ED[i];
+        this.X[i] = nx; this.Y[i] = ny;
+        if (ed < 3) {
+          if (nx > e && nx < w - e) this.ED[i] = 0;
+          else if (nx < -20 || nx > w + 20) this.enter(i, ed - 1);        /* knocked back out of the picture as it came in: it comes in again */
+        }
+        else {
+          var far = this.RK ? this.RK[ki] || 6 : 6;
+          if (nx < -far || nx > w + far) this.enter(i, ed === 3 ? 1 : 0);
+        }
+        continue;
+      }
+      if (g && g.door) {
+        /* a wall with an opening through it: off its solid faces, and off the top and bottom of the opening */
+        var dL = g.x - g.hw - rr, dR = g.x + g.hw + rr, o0 = g.y0 + rr, o1 = g.y1 - rr, inOpen = ny > o0 && ny < o1, inWall = this.X[i] > dL && this.X[i] < dR;
+        if (inWall) {
+          if (ny <= o0) { ny = 2 * o0 - ny; this.VY[i] = Math.abs(this.VY[i]); }
+          else if (ny >= o1) { ny = 2 * o1 - ny; this.VY[i] = -Math.abs(this.VY[i]); }
+        } else if (!inOpen && this.X[i] <= dL && nx > dL) { nx = 2 * dL - nx; this.VX[i] = -Math.abs(this.VX[i]); }
+        else if (!inOpen && this.X[i] >= dR && nx < dR) { nx = 2 * dR - nx; this.VX[i] = Math.abs(this.VX[i]); }
+      } else if (g && g.thin) {
         /* a divider with an opening: where it stands, a particle bounces off it; elsewhere it goes straight on (counted below) */
-        var gL2 = g.x - g.hw, gR2 = g.x + g.hw;
+        var gL2 = g.x - g.hw - rr, gR2 = g.x + g.hw + rr;
         if (g.blocks && g.blocks(ny)) {
           if (this.X[i] <= gL2 && nx > gL2) { nx = 2 * gL2 - nx; this.VX[i] = -Math.abs(this.VX[i]); }        /* off its left face */
           else if (this.X[i] >= gR2 && nx < gR2) { nx = 2 * gR2 - nx; this.VX[i] = Math.abs(this.VX[i]); }  /* off its right face */
         }
       } else if (g) {
-        var L = g.x - g.hw, R = g.x + g.hw;
+        /* a `solid` kind (never crosses) touches the wall with its own edge; one that may cross is turned at its middle, at the mouth */
+        var sol = k.solid && k.r || 0, L = g.x - g.hw - sol, R = g.x + g.hw + sol;
         if (this.X[i] <= L && nx > L) {
           var p = g.pass ? g.pass(this.names[ki], ny, 1, this) : 0;
           if (p > 0 && (p >= 1 || r() < p)) { this.TR[i] = 1; nx = L + .5; this.LN[i] = g.lane ? g.lane(ny) : -1; }
-          else { nx = 2 * L - nx; this.VX[i] = -Math.abs(this.VX[i]); if (p < 0) { var aL = (r() - .5) * 2.6; this.VX[i] = -Math.cos(aL); this.VY[i] = Math.sin(aL); } }
+          else { nx = 2 * L - nx; this.VX[i] = -Math.abs(this.VX[i]); }
         } else if (this.X[i] >= R && nx < R) {
           var p2 = g.pass ? g.pass(this.names[ki], ny, -1, this) : 0;
           if (p2 > 0 && (p2 >= 1 || r() < p2)) { this.TR[i] = -1; nx = R - .5; this.LN[i] = g.lane ? g.lane(ny) : -1; }
-          else { nx = 2 * R - nx; this.VX[i] = Math.abs(this.VX[i]); if (p2 < 0) { var aR = (r() - .5) * 2.6; this.VX[i] = Math.cos(aR); this.VY[i] = Math.sin(aR); } }
+          else { nx = 2 * R - nx; this.VX[i] = Math.abs(this.VX[i]); }
         }
       }
-      if (nx < m || nx > w - m) {
-        var s = nx < m ? 0 : 1;
+      if (nx < e || nx > w - e) {
+        var s = nx < e ? 0 : 1;
         /* `keep`: the open far edge of a side (see the head of this file) */
         if (g && k.keep && this.side[ki][s] > k.keep[s]) {
           this.side[ki][s]--; this.side[ki][1 - s]++;
-          nx = s ? m + 1 : w - m - 1; ny = m + r() * (h - 2 * m);
-          this.VX[i] = s ? Math.abs(this.VX[i]) : -Math.abs(this.VX[i]);
-        } else if (nx < m) { nx = 2 * m - nx; this.VX[i] = Math.abs(this.VX[i]); }
-        else { nx = 2 * (w - m) - nx; this.VX[i] = -Math.abs(this.VX[i]); }
+          this.ED[i] = s ? 4 : 3;
+        } else if (nx < e) { nx = 2 * e - nx; this.VX[i] = Math.abs(this.VX[i]); }
+        else { nx = 2 * (w - e) - nx; this.VX[i] = -Math.abs(this.VX[i]); }
       }
       this.X[i] = nx; this.Y[i] = ny;
     }
@@ -255,6 +288,11 @@
     if (g && g.thin) for (var q1 = 0; q1 < this.N; q1++) {
       var s1 = this.X[q1] < g.x ? 0 : 1, k1 = this.K[q1];
       if (s1 !== this.S0[q1]) { if (s1) { this.ab[k1]++; this.side[k1][0]--; this.side[k1][1]++; } else { this.ba[k1]++; this.side[k1][1]--; this.side[k1][0]++; } }
+    }
+    /* a doorway: a particle has crossed when it comes out of the far end; inside, it counts for the side it came from */
+    if (g && g.door) for (var q4 = 0; q4 < this.N; q4++) {
+      var was = this.DS[q4], now = this.X[q4] < g.x - g.hw ? 0 : this.X[q4] > g.x + g.hw ? 1 : was;
+      if (now !== was) { var k4 = this.K[q4]; if (now) { this.ab[k4]++; this.side[k4][0]--; this.side[k4][1]++; } else { this.ba[k4]++; this.side[k4][1]--; this.side[k4][0]++; } this.DS[q4] = now; }
     }
     if (this.onMove) this.onMove(this);
     this.t += DT;
@@ -286,11 +324,13 @@
   }
 
   /* a membrane with channels. lines: the y of each channel. A particle that meets a channel's mouth enters it if the channel
-     has room (`enter`: the chance at each meeting, so that a particle does not simply return at once through the same mouth);
-     anywhere else it crosses between the lipids only rarely (`lipid`: the chance at each meeting). */
+     has room (`enter`: the share of the mouth's width that lets a molecule in);
+     anywhere else it crosses between the lipids only rarely (`lipid`: the chance at each meeting, because the lipids are there). */
   function channels(lines, mouth, lipid, gap, enter) {
     function near(y) { var b = -1, d = mouth; lines.forEach(function (l) { var q = Math.abs(l - y); if (q <= d) { d = q; b = l; } }); return b; }
-    return { lines: lines, lane: near, pass: function (y, dir, sim) { var l = near(y); return l < 0 ? lipid : sim.laneRoom(l, dir, gap || 16) ? (enter || 1) : 0; } };
+    /* `enter` is a share of the mouth's width, not a chance: a molecule that meets the mouth within that share of its middle goes in (if
+       there is room), and one that meets the rest of it hits the protein's rim, which is drawn there. No crossing is turned back at an open pore */
+    return { lines: lines, lane: near, pass: function (y, dir, sim) { var l = near(y); return l < 0 ? lipid : Math.abs(l - y) <= mouth * (enter || 1) && sim.laneRoom(l, dir, gap || 16) ? 1 : 0; } };
   }
 
   /* The concentration of one kind of particle across the box, for a graph under the picture (Daniel, 25 Nov 2026: "a

@@ -248,6 +248,16 @@
       c.bezierCurveTo(x - hw * .78, y + sgn * hh, x - hw * 1.08, y + sgn * (hh * .6), x - hw, y + sgn * gL);
       c.closePath();
     }
+    /* the pocket holds solution, from the outside on the left to the cytoplasm on the right: without it the lipids of the membrane showed
+       through, as if the ion crossed between them (29 Nov 2026) */
+    c.beginPath(); c.moveTo(x - hw, y - gL);
+    c.bezierCurveTo(x - hw * .6, y - gL, x - hw * .22, y - .5 * u, x, y - .56 * u);
+    c.bezierCurveTo(x + hw * .22, y - .5 * u, x + hw * .6, y - gR, x + hw, y - gR);
+    c.lineTo(x + hw, y + gR);
+    c.bezierCurveTo(x + hw * .6, y + gR, x + hw * .22, y + .5 * u, x, y + .56 * u);
+    c.bezierCurveTo(x - hw * .22, y + .5 * u, x - hw * .6, y + gL, x - hw, y + gL); c.closePath();
+    var pg = c.createLinearGradient(x - hw, 0, x + hw, 0); pg.addColorStop(0, C.water0); pg.addColorStop(.5, C.water1); pg.addColorStop(1, C.cytoDark[0]);
+    c.fillStyle = pg; c.fill();
     [-1, 1].forEach(function (s) {
       half(s);
       var lg = c.createLinearGradient(x, y + s * hh, x, y + s * .3 * u);
