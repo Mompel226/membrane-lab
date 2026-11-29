@@ -384,14 +384,14 @@
       { t: 24, h: 'The words for the exam', p: [['ig', 'The dilute solution has a **higher water potential**. The concentrated solution has a **lower water potential**.', 'card'], ['ig', 'Water moves **from higher to lower** water potential.'], ['ib', 'The direction is given with **solute concentration**, never with "water concentration": water moves from the **hypotonic** solution to the **hypertonic** solution (D2.3.2). In the 0610 exam, write dilute, concentrated and water potential.'], ['ibhl', '**Water potential** is the **potential energy** of water per unit volume. The total potential energy of water cannot be measured, so the water potential of pure water at atmospheric pressure and 20 °C is given the value 0, and other water potentials are given relative to this value, usually in kilopascals (**kPa**). Water moves from higher to lower water potential, because the potential energy of the water becomes lower as the water moves (D2.3.8, D2.3.9).']] }
     ],
     make: function () {
-      var W = 560, H = 340, u = 26, base = { ab: 0, ba: 0, on: false }, CH = Sim.channels(lanes(H), 17, .006, 16, .5);
+      var W = 560, H = 340, u = 26, base = { ab: 0, ba: 0, on: false }, CH = Sim.channels(lanes(H), 17, .006, 16, 1), ghosts = [];
       var sim = Sim.make({
-        seed: 16, w: W, h: H, hit: true,
-        gate: { x: W / 2, hw: 2.5 * u, lane: CH.lane, pass: function (k, y, dir, s) { return k === 'water' ? CH.pass(y, dir, s) : 0; } },
-        kinds: { water: { n: [60, 28], speed: 56, through: 56, keep: [60, 28], r: 5.4 }, sucrose: { n: [3, 15], speed: 22, r: 14, solid: true } }
+        seed: 21, w: W, h: H, hit: true,
+        gate: { x: W / 2, hw: 2.5 * u, lane: CH.lane, /* the first channel is kept for the ringed water molecule while it crosses: one at a time, in single file */
+                pass: function (k, y, dir, s) { return k !== 'water' || ghosts.length && CH.lane(y) === CH.lines[0] ? 0 : CH.pass(y, dir, s); } },
+        kinds: { water: { n: [60, 28], speed: 84, through: 84, keep: [60, 28], r: 5.4 }, sucrose: { n: [3, 15], speed: 22, r: 14, solid: true } }
       });
       /* the counters start at zero when the step about crossing starts */
-      var ghosts = [];
       function rules(t, s) {
         if (t < 7) base.on = false;
         else if (!base.on) { var x = s.crossed('water'); base.ab = x.ab; base.ba = x.ba; base.on = true; }

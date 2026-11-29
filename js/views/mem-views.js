@@ -160,7 +160,7 @@
     var W = 560, H = 330, u = 26, mode = 'oxygen', foc = null, E = { x: W + 120, y: H + 96, r: 300 }, flow = 0;
     /* urea is polar, so it crosses the lipid only slowly: in a liver cell most of it leaves through channel proteins
        (Jelen et al. 2012, Am J Physiol Gastrointest Liver Physiol, hepatocyte membranes without those channels) */
-    var CHU = Sim.channels(MF.lanes(H), 18, .03, 20, .7), CHO = { pore: .3, mouth: .66, hh: 1.08 };
+    var CHU = Sim.channels(MF.lanes(H), 18, .03, 20, 1), CHO = { pore: .3, mouth: .66, hh: 1.08 };
     function make(m) {
       if (m === 'oxygen') {
         var s = Sim.make({ seed: 6, w: W, h: H, hit: true,
@@ -657,12 +657,12 @@
 
   /* ======================================================================= Osmosis */
   Views.add('osmo', function (spec, ctx) {
-    var W = 560, H = 340, u = 26, same = false, foc = null, arrowA = .35, CH = Sim.channels(MF.lanes(H), 17, .006, 16, .5);
+    var W = 560, H = 340, u = 26, same = false, foc = null, arrowA = .35, CH = Sim.channels(MF.lanes(H), 17, .006, 16, 1);   /* about two water molecules a second cross, so some are seen in every channel (29 Nov 2026) */
     function make(eq) {
       var nL = eq ? 44 : 60, nR = eq ? 44 : 28, sL = eq ? 10 : 3, sR = eq ? 10 : 15;
-      return Sim.make({ seed: eq ? 8 : 16, w: W, h: H, hit: true,
+      return Sim.make({ seed: eq ? 17 : 21, w: W, h: H, hit: true,
         gate: { x: W / 2, hw: 2.5 * u, lane: CH.lane, pass: function (k, y, dir, q) { return k === 'water' ? CH.pass(y, dir, q) : 0; } },
-        kinds: { water: { n: [nL, nR], speed: 56, through: 56, keep: [nL, nR], r: 5.4 }, sucrose: { n: [sL, sR], speed: 22, r: 14, solid: true } } });
+        kinds: { water: { n: [nL, nR], speed: 84, through: 84, keep: [nL, nR], r: 5.4 }, sucrose: { n: [sL, sR], speed: 22, r: 14, solid: true } } });
     }
     var sims = { a: make(false), b: make(true) };
     function cur() { return same ? sims.b : sims.a; }
@@ -731,7 +731,9 @@
        crossed in the close-up. The bag grows as Q grows, so the bag is never ahead of its water (29 Nov 2026, Daniel: "the
        dialysis tubing getting enlarged, but then ... there's still too many molecules in the beaker and not as many in the
        bag of water"). The close-up is closed: no molecule leaves it or enters it from the side, so the water molecules
-       that leave the beaker are the ones that arrive in the bag, and the counts of the two sides show it.
+       that leave the beaker are the ones that arrive in the bag, and the counts of the two sides show it. Many molecules cross: about
+       six a second into the bag of sucrose solution while it swells, and about two out of it (Daniel, 29 Nov 2026, of a version with one a
+       second: "everything is indicating with the arrow that water is moving, but there are barely any water molecules that are crossing").
        Each model is true to its end (Daniel, 28 Nov 2026: "the dialysis tubing gets empty ... but I still see a lot of water
        molecules on the left and not to the right ... make sure that the models are correct"):
        - sucrose solution in the bag: as water enters, the bag takes a larger share of the close-up (the wall of the tubing moves:
@@ -751,9 +753,9 @@
     function settled() { return !SET[setup].net || (setup === 'in' && done); }
     /* the bag's share of the close-up's width, at a fullness of the bag: the bag of sucrose solution takes in water, the bag of water
        loses it; the wall of the tubing stands at that share, so each side is as crowded as it was */
-    function shareOf(k, full1) { return k === 'in' ? lerp(.42, .57, clamp((full1 - .4) / .6)) : k === 'out' ? Math.max(.16, .6 * full1 / .92) : .5; }
-    /* the pressure of the stretched tubing, 0 to 1, drawn from the time it begins to act (a bag of sucrose solution 60 % full or more) */
-    function press() { return setup === 'in' ? clamp((full - .76) / .2) : 0; }
+    function shareOf(k, full1) { return k === 'in' ? lerp(.3, .68, clamp((full1 - .4) / .6)) : k === 'out' ? Math.max(.16, .6 * full1 / .92) : .5; }
+    /* the pressure of the stretched tubing, 0 to 1, drawn from the time it begins to act (a bag of sucrose solution 75 % of the way to full) */
+    function press() { return setup === 'in' ? clamp((full - .85) / .13) : 0; }
     var B = { x: 26, y: 58, w: 292, h: 262 };
     var LX = 438, LY = 118, LR = 104;
     /* the tubing in the close-up: solid bars with pores between them, wider than a water molecule and narrower than sucrose */
@@ -763,10 +765,10 @@
     var SET = {
       /* net: the way the water goes (+1 into the bag); move: the net number of molecules that makes the full change of the
          bag, from `from` to `to`. A bag of sucrose solution ends firm under its own pressure; a bag of water goes on emptying */
-      in: { seed: 39, label: 'bag of sucrose solution, in water', nL: 54, nR: 20, sL: 0, sR: 8, liquid: ['rgba(120,200,240,.38)', 'rgba(60,150,210,.56)'], bag: null, from: .4, to: 1, net: 1, move: 12, half: .75 },
-      out: { seed: 22, label: 'bag of water, in sucrose solution', nL: 18, nR: 50, sL: 8, sR: 0, liquid: ['rgba(240,200,120,.42)', 'rgba(205,148,66,.62)'], bag: ['rgba(190,226,246,.72)', 'rgba(150,204,236,.72)', 'rgba(104,166,208,.82)'], from: .92, to: .08, net: -1, move: 44, half: 2.1 },
-      same: { seed: 74, label: 'the same solution in both', nL: 34, nR: 34, sL: 6, sR: 6, liquid: ['rgba(240,200,120,.42)', 'rgba(205,148,66,.62)'], bag: null, from: .62, to: .62, net: 0, move: 1, half: 2.6 },
-      bag: { seed: 44, label: 'a model of a cell', nL: 34, nR: 34, sL: 6, sR: 6, liquid: ['rgba(240,200,120,.42)', 'rgba(205,148,66,.62)'], bag: null, from: .62, to: .62, net: 0, move: 1, half: 2.6, model: true }
+      in: { seed: 53, label: 'bag of sucrose solution, in water', nL: 104, nR: 16, sL: 0, sR: 8, liquid: ['rgba(120,200,240,.38)', 'rgba(60,150,210,.56)'], bag: null, from: .4, to: 1, net: 1, move: 58, half: 2.4 },
+      out: { seed: 28, label: 'bag of water, in sucrose solution', nL: 22, nR: 90, sL: 8, sR: 0, liquid: ['rgba(240,200,120,.42)', 'rgba(205,148,66,.62)'], bag: ['rgba(190,226,246,.72)', 'rgba(150,204,236,.72)', 'rgba(104,166,208,.82)'], from: .92, to: .08, net: -1, move: 80, half: 2.4 },
+      same: { seed: 131, label: 'the same solution in both', nL: 56, nR: 56, sL: 6, sR: 6, liquid: ['rgba(240,200,120,.42)', 'rgba(205,148,66,.62)'], bag: null, from: .62, to: .62, net: 0, move: 1, half: 3.4 },
+      bag: { seed: 2, label: 'a model of a cell', nL: 56, nR: 56, sL: 6, sR: 6, liquid: ['rgba(240,200,120,.42)', 'rgba(205,148,66,.62)'], bag: null, from: .62, to: .62, net: 0, move: 1, half: 3.4, model: true }
     };
     function make(k) {
       var f = SET[k];
@@ -775,17 +777,17 @@
           if (nm !== 'water') return 0;
           /* a pore's open mouth is wider than a water molecule, which therefore hits the tubing's edge unless it meets the pore near its
              middle: a share of the mouth, `half`, lets a molecule in, and the rest of the wall, the drawn edge of the pore, turns it back */
-          var l = PORE.lane(y), from = dir > 0 ? 0 : 1, a = f.half * (1 - .95 * Math.min(1, q.count('sucrose')[from] / 8));
+          var l = PORE.lane(y), from = dir > 0 ? 0 : 1, a = f.half * (1 - .6 * Math.min(1, q.count('sucrose')[from] / 8));
           /* from a sucrose solution fewer molecules get in (its water potential is lower). Leaving the bag: the stretched tubing presses on
-             the solution inside, from the time the bag is 60 % of the way, so more get out, until as many leave as enter */
+             the solution inside, from the time the bag is 75 % of the way, so more get out, until as many leave as enter */
           if (k === 'in' && from === 1) {
             var xb = (q.count('water')[1] - f.nR) / f.move;
-            a += (f.half * 1.5 - a) * clamp((xb - .6) / .4);
-            if (xb > 1) a = Math.min(f.half * 3.4, a * (1 + 4 * (xb - 1)));
+            a += (f.half * 1.3 - a) * clamp((xb - .75) / .33);
+            if (xb > 1) a = Math.min(4, a * (1 + 6 * (xb - 1)));
           }
           return l >= 0 && Math.abs(l - y) <= a && q.laneRoom(l, dir, 11) ? 1 : 0;
         } },
-        kinds: { water: { n: [f.nL, f.nR], speed: 80, through: 80, r: 3.4 }, sucrose: { n: [f.sL, f.sR], speed: 16, r: 9, solid: true } } });
+        kinds: { water: { n: [f.nL, f.nR], speed: 80, through: 50, r: 3.4 }, sucrose: { n: [f.sL, f.sR], speed: 16, r: 9, solid: true } } });
     }
     var sims = {};
     function build(k) { return make(k); }
@@ -807,7 +809,11 @@
     /* where the wall of the tubing stands in the close-up now */
     function wallAt() { return LX + LR - sims[setup].gate.x; }
     /* one moment of the model: the particles, the bag, and the wall of the tubing where the bag has brought it */
-    function advance(dt) { stepN(sims[setup], dt); grow(dt); sims[setup].moveWall(2 * LR * (1 - shareOf(setup, full))); }
+    function advance(dt) {
+      var sm = sims[setup], rg = sm.ring = sm.ring || new Float32Array(sm.N);
+      stepN(sm, dt); grow(dt); sm.moveWall(2 * LR * (1 - shareOf(setup, full)));
+      for (var i = 0; i < sm.N; i++) rg[i] = sm.TR[i] ? 1 : Math.max(0, rg[i] - dt / .6);
+    }
     /* the upper edge of the bag, and the middle of its contents, at a distance dx along it */
     function nearI(Pp, dx) { var n = Pp.top.length - 1; return Math.max(0, Math.min(n, Math.round((dx + 107) / 214 * n))); }
     function edgeAt(Pp, dx) { return Pp.top[nearI(Pp, dx)]; }
@@ -877,15 +883,19 @@
             var kk = sm.kindIx(nm);
             for (var q = 0; q < sm.N; q++) if (sm.K[q] === kk) D.mol(c, nm, LX + LR - sm.X[q], LY - LR + sm.Y[q], sm.A[q], u);
           });
-          /* each water molecule passing through a pore is ringed, so the crossings can be seen and compared */
-          c.strokeStyle = 'rgba(255,240,190,.95)'; c.lineWidth = 1.4;
-          for (var qq = 0; qq < sm.N; qq++) if (sm.TR[qq]) { c.beginPath(); c.arc(LX + LR - sm.X[qq], LY - LR + sm.Y[qq], 6.5, 0, TAU); c.stroke(); }
+          /* each water molecule passing through a pore is ringed, so the crossings can be seen and compared; its ring fades as it goes on */
+          c.strokeStyle = 'rgb(255,240,190)'; c.lineWidth = 1.5;
+          for (var qq = 0; qq < sm.N; qq++) {
+            var rk = sm.TR[qq] ? 1 : sm.ring ? sm.ring[qq] : 0; if (rk <= 0) continue;
+            c.globalAlpha = .95 * rk; c.beginPath(); c.arc(LX + LR - sm.X[qq], LY - LR + sm.Y[qq], 6.5, 0, TAU); c.stroke();
+          }
+          c.globalAlpha = 1;
           /* the net movement through the tubing, the same way as on the bag; once a firm bag has stopped, equal crossings each way; the
              arrow of a bag of water that is almost empty has ended, with nothing in its place */
-          var yA = LY - LR * .6, ax = Math.max(LX - 34, Math.min(LX + 34, wx));
+          var yA = LY - LR * .6, ax = Math.max(LX - 24, Math.min(LX + 24, wx));
           if (!settled() && f.net && !done) {
-            if (f.net > 0) D.arrow(c, ax + 60, yA, ax - 60, yA, 6, NET, { head: 13, headW: 11 });
-            else D.arrow(c, ax - 60, yA, ax + 60, yA, 6, NET, { head: 13, headW: 11 });
+            if (f.net > 0) D.arrow(c, ax + 52, yA, ax - 52, yA, 6, NET, { head: 13, headW: 11 });
+            else D.arrow(c, ax - 52, yA, ax + 52, yA, 6, NET, { head: 13, headW: 11 });
           } else if (settled()) {
             D.arrow(c, ax - 46, yA - 9, ax + 46, yA - 9, 5, WHITE, { head: 11, headW: 8 });
             D.arrow(c, ax + 46, yA + 9, ax - 46, yA + 9, 5, WHITE, { head: 11, headW: 8 });
@@ -1166,10 +1176,10 @@
   /* ======================================================================= Root hairs and ions */
   Views.add('roothair', function (spec, ctx) {
     var W = 560, H = 330, mode = 'air', wetK = 0, t = 0, foc = null, r = Sim.rng(5), ions = [], dissolved = [];
-    var GRAINS = [[38, 44, 34, 28, .4], [130, 22, 38, 25, 1.2], [230, 58, 32, 27, 2.1], [44, 168, 37, 30, 1.7], [140, 124, 26, 22, .6], [232, 186, 36, 29, 2.8], [60, 288, 42, 30, 1.1], [168, 272, 38, 28, 2.3], [262, 298, 28, 24, 1.9]];
+    var GRAINS = [[38, 44, 34, 28, .4], [130, 22, 38, 25, 1.2], [216, 58, 32, 27, 2.1], [44, 168, 37, 30, 1.7], [140, 124, 26, 22, .6], [216, 186, 36, 29, 2.8], [60, 288, 42, 30, 1.1], [168, 272, 38, 28, 2.3], [262, 298, 28, 24, 1.9]];
     /* soil water covers every grain and fills the narrow gaps, so the ions are in the WATER; the air spaces are the wide gaps,
        and the oxygen of the air is in them. When the soil is waterlogged, water fills them. [x, y, r, shape] */
-    var AIR = [[97, 84, 28, 1], [188, 116, 25, 2.2], [102, 226, 30, 3.4], [200, 232, 24, 4.6]];
+    var AIR = [[97, 84, 28, 1], [188, 116, 25, 2.2], [102, 226, 30, 3.4], [216, 244, 24, 4.6]];
     function clear(x, y) {
       return GRAINS.every(function (g) { var dx = (x - g[0]) / (g[2] + 7), dy = (y - g[1]) / (g[3] + 7); return dx * dx + dy * dy > 1.25; }) &&
              AIR.every(function (b) { var dx = x - b[0], dy = y - b[1], q = b[2] * 1.2 + 8; return dx * dx + dy * dy > q * q; });
@@ -1194,10 +1204,35 @@
       var ox = 12 + r() * 246, oy = 12 + r() * 306;
       if (clear(ox, oy) && ions.every(function (q) { return Math.abs(q.x - ox) + Math.abs(q.y - oy) > 26; })) dissolved.push({ x: ox, y: oy, ph: r() * 6 });
     }
+    function rimAt(b, th) { return 1 + .13 * Math.sin(th * 3 + b[3]) + .08 * Math.sin(th * 5 + b[3] * 2); }
+    /* the oxygen in each air space: straight lines at one speed, turning at the side of the space and off each other */
+    var GAS = AIR.map(function (b) { return [0, 1, 2].map(function (o) { var a = o * 2.1 + b[3]; return { x: b[2] * .42 * Math.cos(a), y: b[2] * .36 * Math.sin(a), vx: 24 * Math.cos(a * 1.7 + 1), vy: 24 * Math.sin(a * 1.7 + 1) }; }); });
+    /* how far inside its air space a place is: from the side of the space, and from a grain that covers part of it */
+    function within(b, x, y) {
+      var m = b[2] * rimAt(b, Math.atan2(y / .88, x)) - Math.sqrt(x * x + y * y / .7744);
+      GRAINS.forEach(function (g) { var dx = (b[0] + x - g[0]) / g[2], dy = (b[1] + y - g[1]) / g[3]; m = Math.min(m, (Math.sqrt(dx * dx + dy * dy) - 1) * g[3]); });
+      return m;
+    }
+    function off(q, nx, ny) { var d = q.vx * nx + q.vy * ny; if (d < 0) { q.vx -= 2 * d * nx; q.vy -= 2 * d * ny; } }
+    function gasStep(dt) {
+      AIR.forEach(function (b, n) {
+        GAS[n].forEach(function (q, i) {
+          q.x += q.vx * dt; q.y += q.vy * dt;
+          if (within(b, q.x, q.y) < 8) {
+            var gx = within(b, q.x + .5, q.y) - within(b, q.x - .5, q.y), gy = within(b, q.x, q.y + .5) - within(b, q.x, q.y - .5), g = Math.sqrt(gx * gx + gy * gy);
+            off(q, gx / g, gy / g);
+          }
+          for (var j = 0; j < i; j++) {
+            var o = GAS[n][j], dx = q.x - o.x, dy = q.y - o.y, d = Math.sqrt(dx * dx + dy * dy);
+            if (d < 11 && d > 0) { off(q, dx / d, dy / d); off(o, -dx / d, -dy / d); }
+          }
+        });
+      });
+    }
     function pocket(c, b, k) {
       var pts = [];
       for (var i = 0; i < 18; i++) {
-        var th = i / 18 * TAU, f = 1 + .13 * Math.sin(th * 3 + b[3]) + .08 * Math.sin(th * 5 + b[3] * 2);
+        var th = i / 18 * TAU, f = rimAt(b, th);
         pts.push([b[0] + b[2] * k * f * Math.cos(th), b[1] + b[2] * k * .88 * f * Math.sin(th)]);
       }
       D.polyPath(c, pts); c.fillStyle = '#12222F'; c.fill(); c.strokeStyle = 'rgba(205,232,250,.8)'; c.lineWidth = 1.3; c.stroke();
@@ -1206,7 +1241,7 @@
     var scene = {
       W: W, H: H,
       tick: function (dt) {
-        t += dt;
+        t += dt; gasStep(Math.min(dt, .04));
         var aim = mode === 'wet' ? 1 : 0; wetK = aim > wetK ? Math.min(aim, wetK + dt / 1.4) : Math.max(aim, wetK - dt / 1.4);
       },
       draw: function (c) {
@@ -1221,10 +1256,7 @@
           GRAINS.forEach(function (q, gi) { MF.grain(c, q[0], q[1], q[2], q[3], q[4], (gi * .37) % 1); });
           /* oxygen molecules in the air spaces */
           if (wetK < .85) AIR.forEach(function (b, bi) {
-            for (var o = 0; o < 3; o++) {
-              var th = t * (.5 + o * .13) + o * 2.1 + bi, rr = b[2] * .5 * (1 - wetK);
-              D.mol(c, 'oxygen', b[0] + rr * Math.cos(th), b[1] + rr * .8 * Math.sin(th * 1.3), t * .4 + o + bi, 20);
-            }
+            GAS[bi].forEach(function (q, o) { D.mol(c, 'oxygen', b[0] + q.x * (1 - wetK), b[1] + q.y * (1 - wetK), t * .4 + o + bi, 20); });
           });
           /* in waterlogged soil only a little oxygen is left, dissolved in the water */
           if (wetK > .5) dissolved.forEach(function (q) { D.mol(c, 'oxygen', q.x + 4 * Math.sin(t * .5 + q.ph), q.y + 4 * Math.cos(t * .4 + q.ph), t * .4 + q.ph, 20); });
@@ -1250,7 +1282,7 @@
           /* channel proteins: water crosses both ways, and more of it enters, so the net movement is into the cell */
           WATER.forEach(function (y) { D.channel(c, MC, y, 8.8, { hh: 1.3, mouth: .92, pore: .5 }); });
           WATER.forEach(function (y, n) {
-            var T = t * .36 + n * .37, p = T % 1, dir = [1, 1, -1][Math.floor(T) % 3], x = dir > 0 ? lerp(W0 - 40, IN + 34, p) : lerp(IN + 34, W0 - 40, p);
+            var T = t * .36 + n * .37, p = T % 1, dir = [1, 1, -1][Math.floor(T) % 3], x = dir > 0 ? lerp(W0 - 14, IN + 34, p) : lerp(IN + 34, W0 - 14, p);
             c.globalAlpha = Math.min(1, Math.min(p * 6, (1 - p) * 6));
             D.mol(c, 'water', x, y, t + n, 20);
             c.globalAlpha = 1;
@@ -1261,10 +1293,9 @@
             c.save(); c.translate(MC, gy);
             D.carrier(c, 0, 0, 8.8, ease(seg(p, .3, .5)) * (1 - ease(seg(p, .74, .95))), 0);
             c.restore();
-            var ix = p < .28 ? lerp(W0 - 44, MC, ease(seg(p, 0, .28))) : p < .52 ? MC : lerp(MC, IN + 40, ease(seg(p, .52, .72)));
-            var iy = gy + (p < .52 ? 0 : 8 * Math.sin((p - .52) * 9));
+            var ix = p < .28 ? lerp(W0 - 12, MC, ease(seg(p, 0, .28))) : p < .52 ? MC : lerp(MC, IN + 40, ease(seg(p, .52, .72)));
             c.globalAlpha = Math.min(1, Math.min(p / .05, (1 - p) / .05));
-            D.mol(c, 'nitrate', ix, iy, t + n, 20);
+            D.mol(c, 'nitrate', ix, gy, t + n, 20);
             c.globalAlpha = 1;
           });
         });
@@ -1316,12 +1347,12 @@
 
   /* ======================================================================= The three compared */
   Views.add('compare', function (spec, ctx) {
-    var W = 560, H = 340, u = 26, mode = 'diff', CH = Sim.channels(MF.lanes(H), 17, .006, 16, .5);
+    var W = 560, H = 340, u = 26, mode = 'diff', CH = Sim.channels(MF.lanes(H), 17, .006, 16, 1);
     var sims = {
       diff: Sim.make({ seed: 1, w: W, h: H, hit: true, gate: { x: W / 2, hw: 2.5 * u, pass: function () { return .4; } },
         kinds: { oxygen: { n: [34, 8], speed: 62, through: 62, keep: [34, 8], r: 5 } } }),
-      osmo: Sim.make({ seed: 16, w: W, h: H, hit: true, gate: { x: W / 2, hw: 2.5 * u, lane: CH.lane, pass: function (k, y, dir, q) { return k === 'water' ? CH.pass(y, dir, q) : 0; } },
-        kinds: { water: { n: [60, 28], speed: 56, through: 56, keep: [60, 28], r: 5.4 }, sucrose: { n: [3, 15], speed: 22, r: 14, solid: true } } })
+      osmo: Sim.make({ seed: 21, w: W, h: H, hit: true, gate: { x: W / 2, hw: 2.5 * u, lane: CH.lane, pass: function (k, y, dir, q) { return k === 'water' ? CH.pass(y, dir, q) : 0; } },
+        kinds: { water: { n: [60, 28], speed: 84, through: 84, keep: [60, 28], r: 5.4 }, sucrose: { n: [3, 15], speed: 22, r: 14, solid: true } } })
     };
     var car = carrierScene();
     var TXT = {

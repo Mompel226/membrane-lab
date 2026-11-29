@@ -162,7 +162,7 @@
   /* is there room in this channel for one more particle going this way? It holds one direction at a time, in single file */
   Sim.prototype.laneRoom = function (line, dir, gap) {
     var g = this.gate, ex = dir > 0 ? g.x - g.hw : g.x + g.hw;
-    for (var i = 0; i < this.N; i++) if (this.TR[i] && this.LN[i] === line && (this.TR[i] !== dir || Math.abs(this.X[i] - ex) < gap)) return false;
+    for (var i = 0; i < this.N; i++) if (this.TR[i] && Math.abs(this.LN[i] - line) < .01 && (this.TR[i] !== dir || Math.abs(this.X[i] - ex) < gap)) return false;   /* LN is kept in fewer digits than `line` */
     return true;
   };
 
@@ -215,8 +215,13 @@
       this.A[i] += this.SP[i] * DT * Math.max(.6, heat);
       if (this.TR[i]) {
         var dir = this.TR[i];
-        /* inside the wall: it goes on to the other side, at its own pace */
-        this.X[i] += dir * (k.through || sp * .8) * DT;
+        /* inside the wall: it goes on to the other side, at its own pace; in a channel, in single file behind the one ahead */
+        var go = true;
+        if (this.hit && this.LN[i] >= 0) for (var ah = 0; ah < this.N; ah++) if (ah !== i && this.TR[ah] === dir && this.LN[ah] === this.LN[i]) {
+          var aw = (this.X[ah] - this.X[i]) * dir;
+          if (aw > 0 && aw < 2 * rr + .5) go = false;
+        }
+        if (go) this.X[i] += dir * (k.through || sp * .8) * DT;
         if (this.LN[i] >= 0) this.Y[i] += (this.LN[i] - this.Y[i]) * .22;   /* in a channel: on its line; between the lipids: straight on */
         if (this.Y[i] < m) this.Y[i] = m; if (this.Y[i] > h - m) this.Y[i] = h - m;
         /* the far mouth is blocked while another particle is in front of it: it waits there */
