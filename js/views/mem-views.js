@@ -16,7 +16,7 @@
    ============================================================ */
 (function (global) {
   'use strict';
-  var Views = global.Views, D = global.MemDraw, Sim = global.MemSim, MV = global.MemView, MF = global.MemFilms;
+  var Views = global.Views, D = global.MemDraw, Sim = global.MemSim, MV = global.MemView, MF = global.MemFilms, title = global.MemStage.title, spot = global.MemStage.spot;
   if (!Views || !D || !Sim || !MV || !MF) return;
   var C = D.C, seg = D.seg, lerp = D.lerp, clamp = D.clamp, ease = D.ease, DT = Sim.DT, TAU = D.TAU;
   var NET = '#FFF3C4', WHITE = '#FFFFFF';
@@ -101,11 +101,12 @@
       labels: function () {
         var it = [];
         if (!lifted) it.push({ id: 'dv', text: 'divider', x: W / 2, y: 22, side: 'T' });
-        if ((lifted && !dv.bal) || (!lifted && (foc === 'conc' || foc === 'gradient'))) {
-          it.push({ id: 'hi', text: 'higher concentration of scent', x: W * .25, y: 20, side: 'T', cls: 'lb--hi' });
-          it.push({ id: 'lo', text: 'lower concentration of scent', x: W * .75, y: 20, side: 'T', cls: 'lb--lo' });
+        /* from the start: all the scent is on the left (the card about random movement has no concentrations yet) */
+        if (lifted || foc !== 'random') {
+          var eq = dv.bal;
+          it.push(title('hi', eq ? '' : 'hi', eq ? 'Equal concentration' : 'Higher concentration', 'of scent', 0, W / 2 - 34));
+          it.push(title('lo', eq ? '' : 'lo', eq ? 'Equal concentration' : 'Lower concentration', 'of scent', W / 2 + 34, W));
         }
-        if (dv.bal) { it.push({ id: 'hi', text: 'equal concentration of scent', x: W * .25, y: 20, side: 'T' }); it.push({ id: 'lo', text: 'equal concentration of scent', x: W * .75, y: 20, side: 'T' }); }
         /* the graph, and what it shows now */
         if (G) {
           /* the graph's name stands clear of the slope's */
@@ -124,7 +125,7 @@
       }
     };
     var V = MV({
-      scene: scene, liveNames: true,
+      scene: scene, liveNames: true, lines: [1, 2], sides: 'in',
       aria: 'Two boxes of equal volume with a divider between them, and under them a graph of the concentration of scent across the boxes. Scent particles are in the left box; when the divider is lifted they spread, the graph slopes down from left to right and then becomes flat, and the two concentrations become equal.',
       barLabel: 'The divider', buttons: [['go', 'Lift the divider', 'memv__btn--act'], ['reset', 'Start again', 'memv__btn--act']],
       read: [['l', 'Left box:', 'scent', 'scent particles'], ['r', 'Right box:', 'scent', 'scent particles'], ['n', 'Net movement:']],
@@ -212,11 +213,15 @@
       labels: function () {
         var it = [];
         it.push({ id: 'mem', text: 'cell membrane', x: W / 2, y: 14, side: 'T' });
+        /* which side holds more of the molecule this picture is about: oxygen outside the cell, urea inside it */
+        var out = mode === 'oxygen';
+        it.push(title('l', out ? 'hi' : 'lo', (out ? 'Higher' : 'Lower') + ' concentration', 'of ' + mode, 0, W / 2 - 50));
+        it.push(title('r', out ? 'lo' : 'hi', (out ? 'Lower' : 'Higher') + ' concentration', 'of ' + mode, W / 2 + 50, W));
         if (mode === 'oxygen') {
           it.push({ id: 'out', text: 'soil water', x: 62, y: H - 18, side: 'B' });
           it.push({ id: 'wall', text: 'cell wall', x: W / 2 - 100, y: H - 18, side: 'B' });
           it.push({ id: 'in', text: 'cytoplasm of a root hair cell', x: W / 2 + 96, y: H - 18, side: 'B' });
-          it.push({ id: 'mi', text: 'mitochondrion', x: 470, y: 232, side: 'T' });
+          it.push({ id: 'mi', text: 'mitochondrion', x: 486, y: 300, side: 'B' });
         } else {
           it.push({ id: 'out', text: 'blood plasma', x: 90, y: H - 18, side: 'B' });
           it.push({ id: 'in', text: 'cytoplasm of a liver cell', x: W - 120, y: H - 18, side: 'B' });
@@ -238,7 +243,7 @@
       }
     };
     var V = MV({
-      scene: scene, aria: 'A cell membrane with molecules crossing it in both directions. Oxygen dissolved in soil water passes between the lipids into a root hair cell, and carbon dioxide passes out. Urea leaves a liver cell mostly through channel proteins, into the blood plasma. There are more on one side, so there is a net movement to the other.',
+      scene: scene, lines: [1, 2], sides: 'in', aria: 'A cell membrane with molecules crossing it in both directions. Oxygen dissolved in soil water passes between the lipids into a root hair cell, and carbon dioxide passes out. Urea leaves a liver cell mostly through channel proteins, into the blood plasma. There are more on one side, so there is a net movement to the other.',
       barLabel: 'Which cell', buttons: [['oxygen', 'Oxygen into a root hair cell'], ['urea', 'Urea out of a liver cell']],
       read: [['a', 'Into the cell:'], ['b', 'Out of the cell:'], ['n', 'Net movement:']],
       key: { all: [['oxygen', 'oxygen molecule'], ['co2', 'carbon dioxide molecule'], ['urea', 'urea molecule'], ['lipid', 'lipid of the cell membrane'], ['channel', 'channel protein'], ['net', 'net movement']],
@@ -247,7 +252,7 @@
       onButton: function (id) { ctx.pick(id, { stay: true }); }
     });
     /* each cell its own caption: a liver cell has no cell wall */
-    var CREDIT = { oxygen: 'Molecules and membrane at their true sizes beside each other (5 nm thick). The cell wall and the mitochondrion are drawn much smaller than they really are, and only some molecules are drawn.',
+    var CREDIT = { oxygen: 'Molecules and membrane at their true sizes beside each other (5 nm thick). The cell wall and the mitochondrion are drawn much too small beside the membrane, and only some molecules are drawn.',
                    urea: 'Molecules, channel proteins and membrane at their true sizes beside each other (5 nm thick). Only some molecules are drawn.' };
     function show(m) { mode = m; if (V.isStill() && sims[m].t < 8) { var n = 60 * 10; while (n-- > 0) sims[m].step(); } api.credit = CREDIT[m]; if (ctx.caption) ctx.caption(); V.press(m); V.names(); V.paint(); }
     var api = {
@@ -270,7 +275,7 @@
        those that do, so the size of the difference is not exaggerated */
     var FACT = {
       temp: { name: 'Temperature', a: 'lower temperature', b: 'higher temperature', heat: [1, 2], n: [40, 40], door: [120, 120], hw: [5, 5], seeds: [30, 51, 6] },
-      grad: { name: 'Concentration gradient', a: 'smaller gradient', b: 'steeper gradient', heat: [1, 1], n: [18, 52], door: [120, 120], hw: [5, 5], seeds: [23, 51, 24] },
+      grad: { name: 'Concentration gradient', a: 'less steep gradient', b: 'steeper gradient', t: ['Less steep', 'Steeper', 'concentration gradient'], heat: [1, 1], n: [18, 52], door: [120, 120], hw: [5, 5], seeds: [23, 51, 24] },
       area: { name: 'Surface area', a: 'smaller surface area', b: 'larger surface area', heat: [1, 1], n: [40, 40], door: [50, 190], hw: [5, 5], seeds: [37, 47, 43] },
       dist: { name: 'Distance', a: 'longer distance', b: 'shorter distance', heat: [1, 1], n: [40, 40], door: [120, 120], hw: [46, 5], seeds: [30, 38, 45] }
     };
@@ -324,7 +329,8 @@
       },
       labels: function () {
         var f = FACT[foc];
-        return [{ id: 'a', text: f.a, x: pw / 2 - 74, y: 14, side: 'T' }, { id: 'b', text: f.b, x: W - pw / 2 + 74, y: 14, side: 'T' },
+        function name(x) { return x.charAt(0).toUpperCase() + x.slice(1); }
+        return [title('a', '', f.t ? f.t[0] : name(f.a), f.t ? f.t[2] : '', 0, pw), title('b', '', f.t ? f.t[1] : name(f.b), f.t ? f.t[2] : '', W - pw, W),
                 { id: 'g', text: 'concentration of scent across each box', x: 60, y: GY + GH - 16, side: 'B' }];
       },
       read: function (pill) {
@@ -335,7 +341,7 @@
       }
     };
     var V = MV({
-      scene: scene, aria: 'Two boxes side by side, each with a doorway in a wall, and under each a graph of its concentration of scent. They differ in one factor; the box with the faster diffusion has more particles across its wall.',
+      scene: scene, lines: [0, 2], sides: 'in', aria: 'Two boxes side by side, each with a doorway in a wall, and under each a graph of its concentration of scent. They differ in one factor; the box with the faster diffusion has more particles across its wall.',
       barLabel: 'Which factor', buttons: [['temp', 'Temperature'], ['grad', 'Gradient'], ['area', 'Surface area'], ['dist', 'Distance'], ['run', 'Run again', 'memv__btn--act']],
       read: [['a', 'Net movement:'], ['b', 'Net movement:'], ['c', 'Time:']],
       key: { all: [['scent', 'scent particle'], ['air', 'air particle']], sets: [['scent particle', 'air particle']], now: function () { return ['scent particle', 'air particle']; } },
@@ -691,10 +697,10 @@
         });
       },
       labels: function () {
-        var it = [{ id: 'ppm', text: 'partially permeable membrane', x: W / 2, y: 14, side: 'T' }], wp = foc === 'wp' || foc === 'def', cell = foc === 'cells';
-        var l = same ? 'same solution' : wp ? 'higher water potential' : cell ? 'outside the cell' : 'dilute solution';
-        var r = same ? 'same solution' : wp ? 'lower water potential' : cell ? 'cytoplasm' : 'concentrated solution';
-        it.push({ id: 'l', text: l, x: 104, y: H - 16, side: 'B' }); it.push({ id: 'r', text: r, x: W - 104, y: H - 16, side: 'B' });
+        /* the water potential of each side is on the picture from the start; in a cell the two sides are the cell's */
+        var cell = foc === 'cells', it = [{ id: 'ppm', text: 'partially permeable membrane', x: W / 2, y: H - 14, side: 'B' }];
+        if (same) it.push(title('l', '', 'Equal water potential', 'same solution', 0, W / 2 - 2), title('r', '', 'Equal water potential', 'same solution', W / 2 + 2, W));
+        else it.push(title('l', 'hi', 'Higher water potential', cell ? 'outside the cell' : 'dilute solution', 0, W / 2 - 2), title('r', 'lo', 'Lower water potential', cell ? 'cytoplasm' : 'concentrated solution', W / 2 + 2, W));
         return it;
       },
       read: function (pill) {
@@ -704,7 +710,7 @@
       }
     };
     var V = MV({
-      scene: scene, aria: 'A partially permeable membrane between two solutions that start with equal volumes. Water molecules cross in both directions, mostly through channel proteins; sucrose molecules cannot cross.',
+      scene: scene, lines: [0, 1], sides: 'in', aria: 'A partially permeable membrane between two solutions that start with equal volumes. Water molecules cross in both directions, mostly through channel proteins; sucrose molecules cannot cross.',
       barLabel: 'The two solutions', buttons: [['diff', 'Dilute and concentrated'], ['same', 'The same solution on both sides']],
       read: [['a', 'Water crossing →'], ['b', 'Water crossing ←'], ['n', 'Net movement:']],
       key: { all: [['water', 'water molecule'], ['sucrose', 'sucrose molecule'], ['sucrose', 'solute molecule'], ['lipid', 'lipid of the membrane'], ['channel', 'channel protein for water'], ['net', 'net movement of water'], ['ways', 'crossing each way']],
@@ -908,6 +914,10 @@
       labels: function () {
         var bx = B.x + B.w / 2, by = B.y + B.h * .62;
         var inside = setup === 'in' ? 'sucrose solution' : setup === 'out' ? 'water' : 'sucrose solution', around = setup === 'in' ? 'water' : 'sucrose solution';
+        /* which of the two has the higher water potential, while there is a net movement of water */
+        var moves = SET[setup].net && !settled() && !done, higher = setup === 'out';          /* higher: inside the bag */
+        function wpOf(bag) { return moves ? ': ' + (bag === higher ? 'higher' : 'lower') + ' water potential' : ''; }
+        function tone(bag) { return moves ? 'lb--chip lb--' + (bag === higher ? 'hi' : 'lo') : ''; }
         var Pn = D.bagPath({ L: 214, r: 42, full: full }), e = edgeAt(Pn, -64), m = midAt(Pn, 16);
         /* a model of a cell: each part named as the part of a cell it represents */
         if (SET[setup].model) {
@@ -915,14 +925,14 @@
           return [{ id: 'tub', text: 'dialysis tubing: represents the cell membrane', x: bx - 64, y: by + e[1], side: 'T' },
                   { id: 'gap', text: 'close-up of the tubing', x: LX, y: LY - LR + 4, side: 'T' },
                   { id: 'knot', text: 'tied at both ends', x: bx - 110, y: by + Pn.sag(0), side: 'B' },
-                  { id: 'pore', text: 'pore: only water molecules pass', x: wx0, y: LY - LR + pore, side: 'B' },
+                  { id: 'pore', text: 'pore: water passes, sucrose does not', x: wx0, y: LY - LR + pore, side: 'B' },
                   { id: 'lb', text: 'bag', x: sideX(0), y: sideY(0), side: 'B' },
                   { id: 'lo', text: 'beaker', x: sideX(1), y: sideY(1), side: 'B' }];
         }
         return [{ id: 'tub', text: 'dialysis tubing', x: bx - 64, y: by + e[1], side: 'T' },
                 { id: 'gap', text: 'close-up of the tubing', x: LX, y: LY - LR + 4, side: 'T' },
-                { id: 'in', text: inside, x: bx + 16, y: by + m, side: 'B' },
-                { id: 'ar', text: around, x: B.x + 48, y: B.y + B.h - 22, side: 'B' },
+                { id: 'in', text: inside + wpOf(true), x: bx + 34, y: by + m, side: 'B', cls: tone(true) },
+                { id: 'ar', text: around + wpOf(false), x: B.x + 36, y: B.y + B.h - 22, side: 'B', cls: tone(false) },
                 { id: 'lb', text: 'bag', x: sideX(0), y: sideY(0), side: 'B' },
                 { id: 'lo', text: 'beaker', x: sideX(1), y: sideY(1), side: 'B' }];
       },
@@ -1028,7 +1038,15 @@
            corner, the vacuole left of the middle and the cytoplasm at the lower right, clear of the mitochondria (27 Nov
            2026: in a short window four names over the plant cell could not all stand over their own lines, and the
            cytoplasm's line ended on a mitochondrion) */
-        var it = [{ id: 'p', text: 'plant cell', x: P.x, y: 6, side: 'T', head: true }];
+        var it = [{ id: 'p', text: 'plant cell', x: P.x, y: 6, side: 'T', head: true }], wet = liquid === 'water';
+        /* the liquid outside, and while water moves which water potential is higher: the plant cell's vacuole has its title too.
+           Once the water has stopped moving, the title only names the liquid */
+        if (k < 1) it.push(title('out', wet ? 'hi' : 'lo', 'Outside the cells: ' + (wet ? 'higher' : 'lower') + ' water potential', wet ? 'pure water' : 'concentrated solution', 0, W));
+        else it.push(title('out', '', 'Outside the cells: ' + (wet ? 'pure water' : 'concentrated solution'), '', 0, W));
+        if (k < 1 && plantWater() < .88) {
+          var ys = G.vac.map(function (p) { return p[1]; }), sy = lerp(Math.min.apply(null, ys), Math.max.apply(null, ys), .42), room = D.across(G.vac, sy, 14);
+          it.push(spot('sap', wet ? 'lo' : 'hi', (wet ? 'Lower' : 'Higher') + ' water potential', (room[0] + room[1]) / 2, sy, room[1] - room[0]));
+        }
         /* the cytoplasm: of the places on its lower right, the one whose line, straight down to its name, passes furthest
            from every mitochondrion (they move as the cell changes); the line moves only when another place is clearly better */
         var n = G.mem.length, mid = function (i) { return [(G.mem[i][0] + G.vac[i][0]) / 2, (G.mem[i][1] + G.vac[i][1]) / 2]; };
@@ -1059,7 +1077,7 @@
       }
     };
     var V = MV({
-      scene: scene, liveNames: true, heads: true, aria: 'A plant cell and an animal cell in the same liquid. In pure water the plant cell becomes turgid and the animal cell swells and bursts; in a concentrated solution the plant cell is plasmolysed and the animal cell shrinks.',
+      scene: scene, liveNames: true, heads: true, lines: [2, 1], sides: 'line', aria: 'A plant cell and an animal cell in the same liquid. In pure water the plant cell becomes turgid and the animal cell swells and bursts; in a concentrated solution the plant cell is plasmolysed and the animal cell shrinks.',
       barLabel: 'The liquid', buttons: [['water', 'In pure water'], ['conc', 'In a concentrated solution']],
       read: [['s', 'Liquid:'], ['p', 'Plant cell:'], ['a', 'Animal cell:']],
       key: { all: [['net', 'net movement of water'], ['press', 'turgor pressure']], sets: [['net movement of water', 'turgor pressure']],
@@ -1140,9 +1158,9 @@
         });
       },
       labels: function () {
-        return [{ id: 'lo', text: 'outside the cell: lower concentration of nitrate ions', x: 104, y: H - 18, side: 'B', cls: 'lb--lo' }, { id: 'hi', text: 'inside the cell: higher concentration of nitrate ions', x: W - 110, y: 18, side: 'T', cls: 'lb--hi' },
-                { id: 'mem', text: 'cell membrane', x: W / 2 - 40, y: 14, side: 'T' }, { id: 'car', text: 'protein carrier', x: cx + 20, y: cy + 54, side: 'B' },
-                { id: 'mi', text: 'mitochondrion', x: 470, y: 250, side: 'B' }];
+        return [title('lo', 'lo', 'Lower concentration', 'of nitrate ions, outside the cell', 0, W / 2 - 2), title('hi', 'hi', 'Higher concentration', 'of nitrate ions, inside the cell', W / 2 + 2, W),
+                { id: 'mem', text: 'cell membrane', x: cx - 44, y: H - 16, side: 'B' }, { id: 'car', text: 'protein carrier', x: cx + 34, y: cy + 54, side: 'B' },
+                { id: 'mi', text: 'mitochondrion', x: 470, y: 296, side: 'B' }];
       },
       read: function (pill) {
         pill('m', moved + (moved === 1 ? ' ion' : ' ions'), 'ok');
@@ -1154,9 +1172,7 @@
   Views.add('carrierv', function (spec, ctx) {
     var scene = carrierScene();
     var V = MV({
-      /* its two names are the longest of the lab ("inside the cell: higher concentration of nitrate ions"): bands of three
-         lines, so they never run over the other names in a small picture */
-      scene: scene, lines: 3, aria: 'A protein carrier in a cell membrane moves nitrate ions from the side of lower concentration to the side of higher concentration, using energy from a mitochondrion.',
+      scene: scene, lines: [0, 1], sides: 'in', aria: 'A protein carrier in a cell membrane moves nitrate ions from the side of lower concentration to the side of higher concentration, using energy from a mitochondrion.',
       barLabel: 'Respiration', buttons: [['on', 'Respiration on'], ['off', 'Stop respiration']],
       read: [['m', 'Moved against the gradient:'], ['r', 'Respiration:'], ['c', 'Carrier:']],
       key: { all: [['nitrate', 'nitrate ion'], ['water', 'water molecule'], ['energy', 'energy from respiration']], sets: [['nitrate ion', 'water molecule', 'energy from respiration']],
@@ -1168,7 +1184,7 @@
     return {
       el: V.el, start: function () { V.start(); warm(); V.press(scene.isOn() ? 'on' : 'off'); V.names(); V.paint(); }, stop: V.stop,
       say: 'One protein carrier in the cell membrane, moving ions against the gradient',
-      credit: 'Carrier, ions, water and membrane at their true sizes beside each other. Only some of the water molecules are drawn, and the mitochondrion is drawn much smaller than it really is.',
+      credit: 'Carrier, ions, water and membrane at their true sizes beside each other. Only some of the water molecules are drawn, and the mitochondrion is drawn much too small beside the membrane.',
       focus: function (part) { if (part === 'def' || part === 'against' || part === 'carrier') { scene.setOn(true); V.press('on'); V.names(); } }
     };
   });
@@ -1190,10 +1206,10 @@
     }
     /* inside the cell the nitrate ions are MORE concentrated than in the soil water (about twice as many in the same area):
        that is why the cell needs active transport (an independent review, 25 Nov 2026: the cell held fewer than the soil) */
-    var inside = [];
+    var inside = [], MITO = [[444, 84], [490, 258]];          /* the mitochondria, clear of the vacuole */
     function inCyto(x, y) {
-      var inVac = x > 386 && y > 108 && y < 224, m1 = Math.hypot(x - 444, y - 84) < 54, m2 = Math.hypot(x - 492, y - 240) < 52;
-      return x > 352 && x < W - 10 && y > 10 && y < H - 10 && !inVac && !m1 && !m2;
+      var inVac = x > 386 && y > 108 && y < 224;
+      return x > 352 && x < W - 10 && y > 10 && y < H - 10 && !inVac && MITO.every(function (m) { return Math.hypot(x - m[0], y - m[1]) >= 54; });
     }
     for (var t3 = 0; inside.length < 24 && t3 < 4000; t3++) {
       var jx = 352 + r() * 200, jy = 10 + r() * 310;
@@ -1272,8 +1288,8 @@
           c.fillStyle = '#6E6450'; c.fillRect(W1, 0, IN - W1, H);
           D.bilayer(c, MC, 0, H, 8.8);
           c.save(); if (wet) c.globalAlpha = .55;
-          D.mito(c, 444, 84, 92, 40, .3, wet ? 0 : .45 + .3 * Math.sin(t * 2));
-          D.mito(c, 492, 240, 86, 38, -.5, wet ? 0 : .4 + .3 * Math.sin(t * 2 + 1));
+          D.mito(c, MITO[0][0], MITO[0][1], 40, .3, wet ? 0 : .45 + .3 * Math.sin(t * 2));
+          D.mito(c, MITO[1][0], MITO[1][1], 40, -.14, wet ? 0 : .4 + .3 * Math.sin(t * 2 + 1));
           c.restore();
           /* the edge of the vacuole, at the right */
           c.fillStyle = C.sap0; D.rr(c, 396, 118, 220, 96, 34); c.fill(); c.strokeStyle = 'rgba(120,48,92,.75)'; c.lineWidth = 1; c.stroke();
@@ -1304,7 +1320,8 @@
         if (foc === 'hair') return [{ id: 'film', text: 'soil water', x: 130, y: 156, side: 'T' }, { id: 'hair', text: 'root hair', x: 240, y: 162, side: 'T' },
           { id: 'cell', text: 'root hair cell', x: 448, y: 96, side: 'T' }, { id: 'air', text: 'air space', x: 34, y: 262, side: 'B' },
           { id: 'nuc', text: 'nucleus', x: 368, y: 214, side: 'B' }, { id: 'vac', text: 'vacuole', x: 470, y: 200, side: 'B' }];
-        var it = [{ id: 'car', text: 'protein carrier', x: MC, y: GATES[0] - 16, side: 'T' },
+        var it = [title('lo', 'lo', 'Lower concentration', 'of nitrate ions, in the soil water', 0, 272), title('hi', 'hi', 'Higher concentration', 'of nitrate ions, in the cell', 288, W),
+                  { id: 'car', text: 'protein carrier', x: MC, y: GATES[0] - 16, side: 'T' },
                   { id: 'mi', text: 'mitochondrion', x: 452, y: 72, side: 'T' },
                   { id: 'ion', text: 'soil water', x: 116, y: 322, side: 'B' },
                   { id: 'wall', text: 'cell wall', x: 280, y: 322, side: 'B' },
@@ -1321,7 +1338,7 @@
       }
     };
     var V = MV({
-      scene: scene, aria: 'The edge of a root hair cell in the soil. Nitrate ions are dissolved in the soil water and protein carriers move them into the cell. Water enters by osmosis through channel proteins, and mitochondria release energy using oxygen from the air spaces.',
+      scene: scene, lines: [1, 1], sides: 'over', aria: 'The edge of a root hair cell in the soil. Nitrate ions are dissolved in the soil water and protein carriers move them into the cell. Water enters by osmosis through channel proteins, and mitochondria release energy using oxygen from the air spaces.',
       barLabel: 'The soil', buttons: [['air', 'Soil with air spaces'], ['wet', 'Waterlogged soil']],
       read: [['o', 'Oxygen in the soil:'], ['r', 'Respiration:'], ['i', 'Ions absorbed:']],
       key: { all: [['nitrate', 'nitrate ion'], ['water', 'water molecule'], ['oxygen', 'oxygen molecule'], ['channel', 'channel protein for water']],
@@ -1356,9 +1373,9 @@
     };
     var car = carrierScene();
     var TXT = {
-      diff: { n: 'Net movement of oxygen', l: 'higher concentration of oxygen', r: 'lower concentration of oxygen', lc: 'lb--hi', rc: 'lb--lo', e: 'no', m: 'oxygen' },
-      osmo: { n: 'Net movement of water', l: 'higher water potential', r: 'lower water potential', e: 'no', m: 'water' },
-      actv: { n: 'Movement of nitrate ions', l: 'lower concentration of nitrate ions', r: 'higher concentration of nitrate ions', lc: 'lb--lo', rc: 'lb--hi', e: 'yes', m: 'nitrate ions' }
+      diff: { n: 'Net movement of oxygen', w: 'concentration', l: 'of oxygen', r: 'of oxygen', e: 'no', m: 'oxygen' },
+      osmo: { n: 'Net movement of water', w: 'water potential', l: 'dilute solution', r: 'concentrated solution', e: 'no', m: 'water' },
+      actv: { n: 'Movement of nitrate ions', w: 'concentration', l: 'of nitrate ions, outside the cell', r: 'of nitrate ions, inside the cell', up: true, e: 'yes', m: 'nitrate ions' }
     };
     var scene = {
       W: W, H: H,
@@ -1377,9 +1394,10 @@
       },
       labels: function () {
         var f = TXT[mode];
-        var it = [{ id: 'l', text: f.l, x: 104, y: H - 18, side: 'B', cls: f.lc }, { id: 'r', text: f.r, x: W - 104, y: mode === 'actv' ? 40 : H - 18, side: mode === 'actv' ? 'T' : 'B', cls: f.rc },
-                  { id: 'mem', text: 'cell membrane', x: W / 2 + 48, y: 12, side: 'T' }];
-        if (mode === 'actv') it.push({ id: 'car', text: 'protein carrier', x: W / 2 - 40, y: H / 2 + 54, side: 'B' });
+        /* active transport moves ions to the higher concentration, so there the left side is the lower one */
+        var it = [title('l', f.up ? 'lo' : 'hi', (f.up ? 'Lower ' : 'Higher ') + f.w, f.l, 0, W / 2 - 2), title('r', f.up ? 'hi' : 'lo', (f.up ? 'Higher ' : 'Lower ') + f.w, f.r, W / 2 + 2, W),
+                  { id: 'mem', text: mode === 'osmo' ? 'partially permeable membrane' : 'cell membrane', x: W / 2 - (f.up ? 44 : 0), y: H - 14, side: 'B' }];
+        if (f.up) it.push({ id: 'car', text: 'protein carrier', x: W / 2 + 34, y: H / 2 + 54, side: 'B' }, { id: 'mi', text: 'mitochondrion', x: 470, y: 296, side: 'B' });
         return it;
       },
       read: function (pill) {
@@ -1389,12 +1407,12 @@
       }
     };
     var V = MV({
-      scene: scene, aria: 'One cell membrane showing diffusion, osmosis or active transport, with the arrow showing the direction of movement.',
+      scene: scene, lines: [0, 1], sides: 'in', aria: 'One cell membrane showing diffusion, osmosis or active transport, with the arrow showing the direction of movement.',
       barLabel: 'Which process', buttons: [['diff', 'Diffusion'], ['osmo', 'Osmosis'], ['actv', 'Active transport']],
       read: [['m', 'What moves:'], ['d', 'Direction:'], ['e', 'Energy from respiration:']],
       key: { all: [['oxygen', 'oxygen molecule'], ['water', 'water molecule'], ['sucrose', 'sucrose molecule'], ['channel', 'channel protein for water'], ['nitrate', 'nitrate ion'], ['energy', 'energy from respiration'],
-                   ['net', 'net movement'], ['net', 'net movement of water'], ['net', 'movement against the gradient']],
-             sets: [['oxygen molecule', 'net movement'], ['water molecule', 'sucrose molecule', 'channel protein for water', 'net movement of water'], ['nitrate ion', 'water molecule', 'energy from respiration', 'movement against the gradient']],
+                   ['net', 'net movement'], ['net', 'net movement of water'], ['net', 'movement against the concentration gradient']],
+             sets: [['oxygen molecule', 'net movement'], ['water molecule', 'sucrose molecule', 'channel protein for water', 'net movement of water'], ['nitrate ion', 'water molecule', 'energy from respiration', 'movement against the concentration gradient']],
              now: function () { return this.sets[mode === 'diff' ? 0 : mode === 'osmo' ? 1 : 2]; } },
       onButton: function (id) { ctx.pick(id, { stay: true }); }
     });
@@ -1402,7 +1420,7 @@
     return {
       el: V.el, start: function () { V.start(); show(mode); }, stop: V.stop,
       say: 'One membrane, three ways across it',
-      credit: 'Drawn for this lab. Only some of the water molecules are drawn, and the mitochondrion is drawn much smaller than it really is.',
+      credit: 'Drawn for this lab. Only some of the water molecules are drawn, and the mitochondrion is drawn much too small beside the membrane.',
       focus: function (part) { if (part) show(part); }
     };
   });

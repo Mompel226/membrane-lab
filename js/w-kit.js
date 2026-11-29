@@ -103,6 +103,7 @@
       var seen = {};
       return labelsAt(t).filter(function (q) { if (all) return true; if (seen[q.id]) return false; seen[q.id] = 1; return true; }).map(function (q) {
         var p = lay().to(q.x, q.y), o = { id: q.id, text: q.text, x: p[0], y: p[1], side: q.side, pri: q.pri, cls: q.cls };
+        if (q.span || q.spot) { o.span = q.span; o.spot = q.spot; o.big = q.big; o.small = q.small; }
         if (q.alts) o.alts = q.alts.map(function (a) { return lay().to(a[0], a[1]); });
         if (q.was) o.was = q.was;
         return o;

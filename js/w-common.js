@@ -430,6 +430,7 @@
       var d = 'M' + f2(x.x) + ' ' + f2(x.y) + 'L' + f2(x.x) + ' ' + f2(y);
       out += '<g class="lb lb--band ' + (x.cls || '') + '" data-lab="' + esc(x.id || '') + '" opacity="' + (x.op == null ? 1 : x.op) + '">' +
         '<path class="lb__halo" d="' + d + '"/><path class="lb__lead" d="' + d + '"/>' +
+        (/lb--chip/.test(x.cls || '') ? '<rect class="lb__bar" x="' + f2(a.c - a.w / 2) + '" y="' + f2(top - font * .12) + '" width="' + f2(a.w) + '" height="' + f2(nl * lh + font * .3) + '" rx="' + f2(font * .42) + '"/>' : '') +
         '<text class="lb__txt" x="' + f2(a.c) + '" y="' + f2(b0) + '" text-anchor="middle" style="font-size:' + font + 'px">' +
         a.lines.map(function (ln, k) { return '<tspan x="' + f2(a.c) + '" dy="' + (k ? f2(lh) : 0) + '">' + esc(ln) + '</tspan>'; }).join('') + '</text></g>';
     });

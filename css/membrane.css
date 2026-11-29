@@ -19,6 +19,8 @@
   --pt1-ink:#1E5BB8; --pt1-tint:#EAF1FC; --pt1-edge:#B9D0F2; --pt2-ink:#0F766E; --pt2-tint:#E6F4F1; --pt2-edge:#A8D8CF;
   /* a higher and a lower concentration (Daniel, 25 Nov 2026): red and blue, as in the pictures (js/mem-draw.js, heat) */
   --hi-ink:#C3271C; --lo-ink:#0B66B8;
+  /* the titles of a picture's sides, white words on red (higher), blue (lower) or grey, the same in the dark version */
+  --hi-bar:#C3271C; --lo-bar:#0B66B8; --side-bar:#3B4B5C;
 }
 @media (prefers-color-scheme: dark){
 :root:not([data-theme="light"]){
@@ -365,6 +367,12 @@ p,li,dd,figcaption{text-wrap:pretty}
 .lb.lb--lo .lb__txt{fill:var(--lo-ink);font-weight:600}
 .lb.lb--hi .lb__lead,.lb.lb--hi .lb__dot{stroke:var(--hi-ink)}
 .lb.lb--lo .lb__lead,.lb.lb--lo .lb__dot{stroke:var(--lo-ink)}
+/* the titles of a picture's sides, and a name that says which water potential is higher (30 Nov 2026) */
+.lb__bar{fill:var(--side-bar)}
+.lb--hi .lb__bar{fill:var(--hi-bar)}
+.lb--lo .lb__bar{fill:var(--lo-bar)}
+.lb.lb--title .lb__txt,.lb.lb--chip .lb__txt{fill:#fff;stroke:none;font-weight:600}
+.lb--title .lb__big{font-weight:700}
 /* a station's left picture: its buttons, the picture, its read-outs */
 /* the number of the station you are in: a fainter disc, so its white number stays readable on the accent */
 .rstep[aria-current="true"] .rstep__n{background:rgba(255,255,255,.12)}

@@ -44,7 +44,7 @@
     wall0: '#B9D88F', wall1: '#7FA858', wallLo: '#54773A', fibre: 'rgba(240,250,214,.5)',
     cyto0: '#F4EBD3', cyto1: '#E4D5B0', cytoLo: '#A8956D', memb: '#3A5A72',
     sap0: '#F2A6C8', sap1: '#D65E97', sapHi: '#FFD7E8', sapLo: '#963E6B',
-    nuc0: '#D6C4EE', nuc1: '#9A7CC7', nucLo: '#5F4689', mito0: '#FFC18A', mito1: '#E08A4A', mitoLo: '#9A5222',
+    nuc0: '#D6C4EE', nuc1: '#9A7CC7', nucLo: '#5F4689', mito0: '#F2A468', mito1: '#DB8445', mitoLo: '#8C4519', matrix0: '#FFEAD2', matrix1: '#FBD3A6',
     gap: '#E3F0F7', soil: ['#8A6A4C', '#6E5239', '#4C3827'], glass: 'rgba(214,236,250,.55)'
   };
 
@@ -325,58 +325,116 @@
     c.beginPath(); c.moveTo(x0, y0); c.lineTo(x0, y1); c.moveTo(x1, y0); c.lineTo(x1, y1); c.stroke();
   }
 
-  /* ---------- the side of a mitochondrion, in a picture of molecules ----------
-     A mitochondrion is about 1000 nm long, so at the scale of a membrane only a part of its side fits in the picture.
-     E = { x, y, r }: the circle of that side, with its centre outside the picture; its folded inner membrane is the cristae. */
-  function mitoEdge(c, E, glow) {
-    var x = E.x, y = E.y, R = E.r;
-    function at(r, th) { return [x + r * Math.cos(th), y + r * Math.sin(th)]; }
-    c.save();
-    c.beginPath(); c.arc(x, y, R, 0, TAU);
-    var lg = c.createRadialGradient(x, y, R * .55, x, y, R);
-    lg.addColorStop(0, C.mito1); lg.addColorStop(1, C.mito0);
-    c.fillStyle = lg; c.fill(); c.strokeStyle = C.mitoLo; c.lineWidth = 3; c.stroke();
-    c.beginPath(); c.arc(x, y, R - 3, 0, TAU); c.clip();
-    c.beginPath(); c.arc(x, y, R - 13, 0, TAU); c.fillStyle = 'rgba(255,226,190,.8)'; c.fill(); c.strokeStyle = C.mitoLo; c.lineWidth = 2.2; c.stroke();
-    /* the cristae: folds of the inner membrane */
-    c.lineWidth = 2; c.lineJoin = 'round'; c.lineCap = 'round';
-    for (var th = Math.PI * .86, i = 0; th < Math.PI * 1.66; th += .118, i++) {
-      var deep = i % 2 ? 46 : 32, a = at(R - 13, th - .026), b = at(R - 13 - deep, th - .018), d = at(R - 13 - deep, th + .018), e = at(R - 13, th + .026);
-      c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.quadraticCurveTo.apply(c, at(R - 13 - deep - 5, th).concat(d)); c.lineTo(e[0], e[1]); c.stroke();
+  /* ---------- a mitochondrion ----------
+     Every mitochondrion of this lab, whole (mito) or only its side (mitoEdge), has the same two membranes, drawn from the same
+     parts (Daniel, 30 Nov 2026: "they tend to not be standardized ... improve the membranes, particularly inside"; before, the
+     inner membrane was a smooth oval with separate teeth in it). The outer membrane is smooth. The inner membrane is ONE line:
+     it keeps a narrow space from the outer one, and it folds inwards from each side in turn; these folds are the cristae. Each
+     is open, at a narrow neck, to the space between the membranes, so the inside of a fold has the colour of that space;
+     none is straight, and its end is round (electron tomography: Frey and Mannella 2000, Trends Biochem Sci 25:319).
+     A real mitochondrion has many more cristae, and they are thinner. MT holds the proportions, in shares of the width: its
+     length, the space between the membranes, a fold, its neck and how far the membrane curves in to it. In a whole cell, where a
+     mitochondrion is only about 15 px wide on the screen, it is the same drawing with fewer, wider folds (MS), so that its two
+     membranes and the space between them can still be seen. */
+  var MT = { long: 2.3, gap: .066, fold: .094, neck: .05, lip: .078 }, MS = { gap: .095, fold: .125, neck: .07, lip: .085 };
+  /* one crista, as the points of its line: from one side of its neck, round its end, to the other side. (x, y) is the middle of
+     its neck, (ax, ay) the way it goes, d how deep, W the width of the mitochondrion, lean and bend how far its end and its
+     middle stand to the side (shares of the width), T the proportions */
+  function crista(pts, x, y, ax, ay, d, W, lean, bend, T) {
+    var w = W * T.fold, nk = W * T.neck, lip = W * T.lip, tx = ay, ty = -ax, m = d - w * .52, i, s;
+    function at(s, h) { var q = Math.max(0, s / d), o = W * (lean * q * q + bend * Math.sin(Math.PI * q)) + h; pts.push([x + ax * s + tx * o, y + ay * s + ty * o]); }
+    function half(s) { return lerp(nk, w, ease(seg(s, lip, lip + d * .5))) / 2 + lip * .55 * Math.pow(1 - seg(s, 0, lip), 2); }
+    for (i = 0; i <= 8; i++) { s = lerp(lip * .28, m, i / 8); at(s, -half(s)); }
+    for (i = 1; i < 8; i++) { s = Math.PI * i / 8; at(m + w * .54 * Math.sin(s), -w * .54 * Math.cos(s)); }
+    for (i = 8; i >= 0; i--) { s = lerp(lip * .28, m, i / 8); at(s, half(s)); }
+  }
+  /* the cristae of a whole mitochondrion, from its left end to its right end: [where along it, from -1 to 1; from which side, -1
+     above and 1 below; how deep, a share of the width inside; lean and bend, shares of the width] */
+  var FOLDS = [[-1, -1, .56, -.07, .02], [-.79, 1, .67, .02, .02], [-.57, -1, .8, -.02, .03], [-.35, 1, .72, .03, -.02], [-.13, -1, .6, .02, .02],
+               [.09, 1, .8, -.03, -.03], [.31, -1, .73, .02, -.025], [.54, 1, .61, .02, .03], [.77, -1, .76, -.02, .02], [1, 1, .56, -.07, -.02]],
+      FEWER = [[-.84, 1, .58, -.02, .02], [-.5, -1, .74, .02, .02], [-.17, 1, .66, -.02, .02], [.17, -1, .74, .02, -.02], [.5, 1, .72, -.02, .02], [.84, -1, .58, -.02, -.02]];
+  /* the inner membrane of a whole mitochondrion 1 wide, its middle at (0, 0) */
+  function inner(T, folds) {
+    var r = .5 - T.gap, xc = MT.long / 2 - .5, X = xc + r * .6, pts = [], e = T.neck / 2 + T.lip;
+    function past(x) { return x < -xc ? x + xc : x > xc ? x - xc : 0; }          /* how far a place is into a round end */
+    function yb(x) { var o = past(x); return Math.sqrt(Math.max(0, r * r - o * o)); }
+    /* one side of it, from end to end: s runs along the line, the top from left to right and the bottom back */
+    [-1, 1].forEach(function (sg) {
+      var list = folds.filter(function (f) { return f[1] === sg; }).map(function (f) { return { s: -sg * f[0] * X, f: f }; }).sort(function (a, b) { return a.s - b.s; });
+      var along = [], k, c = 0;
+      function put(s) { pts.push([-sg * s, sg * yb(s)]); }
+      for (k = 0; k <= 10; k++) along.push(-xc - r * Math.cos(Math.PI / 2 * k / 10));
+      for (k = 1; k < 24; k++) along.push(lerp(-xc, xc, k / 24));
+      for (k = 0; k <= 10; k++) along.push(xc + r * Math.sin(Math.PI / 2 * k / 10));
+      along.forEach(function (s) {
+        while (c < list.length && s > list[c].s - e) {
+          var q = list[c++], h = yb(q.s), f = q.f, nx = past(q.s) / r * .3;
+          put(q.s - e);
+          /* at a round end a fold turns a little towards the middle of the end */
+          crista(pts, -sg * q.s, sg * h, sg * nx, -sg * Math.sqrt(1 - nx * nx), f[2] * 2 * h, 1, f[3], f[4], T);
+          put(q.s + e);
+        }
+        if (!list.some(function (q) { return Math.abs(s - q.s) <= e; })) put(s);
+      });
+    });
+    return pts;
+  }
+  var INNER = inner(MT, FOLDS), INNER_S = inner(MS, FEWER);
+  /* the colours: the space between the membranes and the inside of the cristae; the matrix */
+  function mitoFill(c, k0, k1, g) { var l = c.createLinearGradient(g[0], g[1], g[2], g[3]); l.addColorStop(0, k0); l.addColorStop(1, k1); return l; }
+
+  /* a whole mitochondrion, W wide and MT.long times as long */
+  function mito(c, x, y, W, rot, glow) {
+    var l = MT.long, g = [0, -.5, 0, .5];
+    c.save(); c.translate(x, y); c.rotate(rot || 0); c.scale(W, W);
+    if (glow > .01) {
+      c.save(); c.globalCompositeOperation = 'lighter';
+      var gl = c.createRadialGradient(0, 0, .2, 0, 0, l * .9);
+      gl.addColorStop(0, 'rgba(255,230,128,' + (.55 * glow).toFixed(3) + ')'); gl.addColorStop(1, 'rgba(255,230,128,0)');
+      c.fillStyle = gl; c.beginPath(); c.arc(0, 0, l * .9, 0, TAU); c.fill(); c.restore();
     }
+    c.lineJoin = 'round'; c.strokeStyle = C.mitoLo;
+    rr(c, -l / 2, -.5, l, 1, .5); c.fillStyle = mitoFill(c, C.mito0, C.mito1, g); c.fill(); c.lineWidth = Math.max(.7 / W, .04); c.stroke();
+    polyPath(c, W < 20 ? INNER_S : INNER); c.fillStyle = mitoFill(c, C.matrix0, C.matrix1, g); c.fill(); c.lineWidth = Math.max(.42 / W, .026); c.stroke();
+    c.restore();
+  }
+
+  /* only the side of a mitochondrion, in a picture of molecules. It is about 1000 nm long, so at the scale of a membrane only a
+     part of its side fits. E = { x, y, r }: the circle of that side, with its centre outside the picture. It is the same
+     mitochondrion, larger; only the cristae of this side are drawn, each to its round end, so a reader sees the membrane fold
+     (an independent read, 30 Nov 2026: folds that left the picture looked like walls between closed rooms):
+     [how far to the side of the line to the middle of the part that is seen, how deep, lean, bend] */
+  var EDGE = { w: 138, phi: Math.PI * 1.215, far: 100,
+    near: [[-146, 44, .02, .03], [-106, 62, .02, -.03], [-65, 50, -.02, .03], [-24, 88, .03, -.03], [17, 64, -.02, .03], [58, 92, .02, .03], [98, 56, .02, -.03], [138, 50, -.02, .03]] }, SIDES = {};
+  function mitoSide(E) {
+    var key = [E.x, E.y, E.r].join(' '); if (SIDES[key]) return SIDES[key];
+    var W = EDGE.w, R = E.r - W * MT.gap, ux = Math.cos(EDGE.phi), uy = Math.sin(EDGE.phi), pts = [], e = W * (MT.neck / 2 + MT.lip), i = 0;
+    function P(q, k) { return [E.x + ux * k - uy * q, E.y + uy * k + ux * q]; }          /* q to the side of that line, k along it from the circle's centre */
+    function kb(q) { return Math.sqrt(R * R - q * q); }
+    for (var q = -190; q <= 190; q += 6) {
+      while (i < EDGE.near.length && q > EDGE.near[i][0] - e) {
+        var f = EDGE.near[i++];
+        var b = P(f[0], kb(f[0]));
+        pts.push(P(f[0] - e, kb(f[0] - e))); crista(pts, b[0], b[1], -ux, -uy, f[1], W, f[2], f[3], MT); pts.push(P(f[0] + e, kb(f[0] + e)));
+      }
+      if (!EDGE.near.some(function (g) { return Math.abs(q - g[0]) <= e; })) pts.push(P(q, kb(q)));
+    }
+    pts.push(P(190, EDGE.far), P(-190, EDGE.far));          /* the rest of the matrix, outside the picture */
+    return (SIDES[key] = pts);
+  }
+  function mitoEdge(c, E, glow) {
+    var x = E.x, y = E.y, R = E.r, g = [x - R * .9, y - R * .75, x - R * .35, y - R * .25];
+    c.save();
+    c.lineJoin = 'round'; c.strokeStyle = C.mitoLo;
+    c.beginPath(); c.arc(x, y, R, 0, TAU); c.fillStyle = mitoFill(c, C.mito0, C.mito1, g); c.fill(); c.lineWidth = 3.2; c.stroke();
+    c.beginPath(); c.arc(x, y, R - 1.6, 0, TAU); c.clip();
+    polyPath(c, mitoSide(E)); c.fillStyle = mitoFill(c, C.matrix0, C.matrix1, g); c.fill(); c.lineWidth = 2.6; c.stroke();
     if (glow > .01) {
       c.globalCompositeOperation = 'lighter';
       var gl = c.createRadialGradient(x, y, R * .7, x, y, R);
       gl.addColorStop(0, 'rgba(255,214,110,' + (.08 * glow).toFixed(3) + ')'); gl.addColorStop(1, 'rgba(255,226,130,' + (.36 * glow).toFixed(3) + ')');
       c.fillStyle = gl; c.fillRect(x - R, y - R, 2 * R, 2 * R);
     }
-    c.restore();
-  }
-
-  /* ---------- a mitochondrion: two membranes, the inner one folded into cristae ---------- */
-  function mito(c, x, y, L, W, rot, glow) {
-    c.save(); c.translate(x, y); c.rotate(rot || 0);
-    var R = W / 2;
-    function shell(l, r) { rr(c, -l / 2, -r, l, 2 * r, r); }
-    if (glow > .01) {
-      c.save(); c.globalCompositeOperation = 'lighter';
-      var gl = c.createRadialGradient(0, 0, R * .4, 0, 0, L * .9);
-      gl.addColorStop(0, 'rgba(255,230,128,' + (.55 * glow).toFixed(3) + ')'); gl.addColorStop(1, 'rgba(255,230,128,0)');
-      c.fillStyle = gl; c.beginPath(); c.arc(0, 0, L * .9, 0, TAU); c.fill(); c.restore();
-    }
-    shell(L, R);
-    var lg = c.createLinearGradient(0, -R, 0, R); lg.addColorStop(0, C.mito0); lg.addColorStop(1, C.mito1);
-    c.fillStyle = lg; c.fill(); c.strokeStyle = C.mitoLo; c.lineWidth = Math.max(.9, W * .055); c.stroke();
-    c.save(); shell(L - W * .22, R * .78); c.clip();
-    c.fillStyle = 'rgba(255,226,190,.75)'; c.fillRect(-L, -R, 2 * L, 2 * R);
-    c.strokeStyle = C.mitoLo; c.lineWidth = Math.max(.8, W * .05); c.lineJoin = 'round'; c.lineCap = 'round';
-    var n = Math.max(3, Math.round(L / (W * .34)));
-    for (var i = 0; i < n; i++) {
-      var xx = -L / 2 + (i + .75) * L / (n + .5), up = i % 2 ? 1 : -1;
-      c.beginPath(); c.moveTo(xx, up * R); c.lineTo(xx + W * .06, up * R * .22); c.lineTo(xx + W * .2, up * R * .18); c.lineTo(xx + W * .26, up * R); c.stroke();
-    }
-    c.restore();
-    shell(L - W * .22, R * .78); c.strokeStyle = C.mitoLo; c.lineWidth = Math.max(.8, W * .045); c.stroke();
     c.restore();
   }
 
@@ -400,6 +458,18 @@
   }
 
   function polyArea(pts) { var a = 0; for (var i = 0, j = pts.length - 1; i < pts.length; j = i++) a += (pts[j][0] + pts[i][0]) * (pts[j][1] - pts[i][1]); return Math.abs(a / 2); }
+  /* where a shape is widest, in one piece, between the heights y - h and y + h: [left, right] */
+  function across(pts, y, h) {
+    function at(yy) {
+      var xs = [], best = [0, 0], i, j, k;
+      for (i = 0, j = pts.length - 1; i < pts.length; j = i++) if ((pts[i][1] > yy) !== (pts[j][1] > yy)) xs.push(pts[i][0] + (yy - pts[i][1]) / (pts[j][1] - pts[i][1]) * (pts[j][0] - pts[i][0]));
+      xs.sort(function (a, b) { return a - b; });
+      for (k = 0; k + 1 < xs.length; k += 2) if (xs[k + 1] - xs[k] > best[1] - best[0]) best = [xs[k], xs[k + 1]];
+      return best;
+    }
+    var a = at(y - h), b = at(y + h);
+    return [Math.max(a[0], b[0]), Math.min(a[1], b[1])];
+  }
   /* a point inside the cell membrane, at least `gap` from it: moved towards the middle of the cell until it is, so that
      nothing inside the cell ever lies across its membrane, however far the cell has plasmolysed */
   function inMem(mem, cx, cy, x, y, gap) {
@@ -411,20 +481,34 @@
     return [cx, cy];
   }
 
+  /* the shortest way from a point to a line of points, between two of its places */
+  function lineDist(pts, i0, i1, x, y) {
+    var b = 1e9, n = pts.length;
+    for (var i = i0; i < i1; i++) {
+      var p = pts[((i % n) + n) % n], q = pts[(((i + 1) % n) + n) % n], dx = q[0] - p[0], dy = q[1] - p[1];
+      var k = clamp(((x - p[0]) * dx + (y - p[1]) * dy) / (dx * dx + dy * dy || 1)), ex = p[0] + dx * k - x, ey = p[1] + dy * k - y;
+      b = Math.min(b, ex * ex + ey * ey);
+    }
+    return Math.sqrt(b);
+  }
+  /* where the mitochondria lie round a plant cell: shares of the way round it, clear of the nucleus (.535) and of each other */
+  var MITO_AT = [.1, .37, .775, .95];
+
   /* A plant cell, whatever its water content.
      o = { x, y, a, b (half width, half height of the outside of the wall), wall (its thickness),
            water: 1 turgid … 0 plasmolysed, see below; sap (how dark the cell sap is, 0–1), seed, nucleus (true), mitos (n) }
      water from 1 to .55: the vacuole shrinks a little and the pressure on the wall falls, and the contents still touch the
      wall (flaccid at .55). Below .55 the cell membrane separates from the wall, the corners first, and the vacuole shrinks
      much more (plasmolysis). The space between the wall and the membrane holds the outside solution, because the cell
-     wall lets it through. The nucleus lies in the cytoplasm: the vacuole's edge goes round it. */
+     wall lets it through. The nucleus and the mitochondria lie in the cytoplasm: the vacuole's edge bends round them (30 Nov
+     2026: it went round the far side of the nucleus, and the mitochondria stood in the vacuole). */
   function plantGeom(o) {
     var water = o.water == null ? 1 : o.water, a = o.a, b = o.b, W = o.wall || 7, S = o.seed || 1;
     var pl = water >= .55 ? 0 : (.55 - water) / .55;               /* how far the cell has plasmolysed */
     /* the wall: rounder and stretched a little while the turgor pressure is on it (a few per cent: Daniel, 25 Nov 2026, "when it
        touches the cell wall ... it does adapt a little bit to the increase in pressure"); flaccid and plasmolysed alike, it relaxes */
     var bow = clamp((water - .55) / .45), e = lerp(5.4, 3.9, bow), ao = a * lerp(.962, 1.04, bow), bo = b * lerp(.962, 1.042, bow);
-    var outer = boxPts(o.x, o.y, ao, bo, e, 72), inner = boxPts(o.x, o.y, ao - W, bo - W, e, 72);
+    var outer = boxPts(o.x, o.y, ao, bo, e, 144), inner = boxPts(o.x, o.y, ao - W, bo - W, e, 144);
     var wob = function (th) { return Math.sin(th * 2 + S) * .5 + Math.sin(th * 5 + S * 2.3) * .32 + Math.sin(th * 3 - S) * .28; };
     var shrink = ease(pl);
     var mem = inner.map(function (p) {
@@ -440,14 +524,61 @@
     var aIn = polyArea(inner), aMem = polyArea(mem), aCyt = .15 * aIn * lerp(1, .85, clamp(1 - water));
     var vk = Math.sqrt(Math.max(.25, 1 - aCyt / Math.max(1, aMem)));
     var vac = mem.map(function (p) { return [o.x + (p[0] - o.x) * vk * (1 - .02 * Math.sin(p[2] * 3 + S)), o.y + (p[1] - o.y) * vk * (1 + .02 * Math.sin(p[2] * 2 + S)), p[2]]; });
-    /* the nucleus, in the cytoplasm at a corner of the cell; the vacuole's edge bends round it */
+    /* the nucleus, in the cytoplasm at a corner of the cell */
     var nP = mem[Math.round(mem.length * .535)], nk = lerp(.8, .74, pl), nr = Math.min(a - W, b - W) * lerp(.2, .17, pl);
     var nIn = inMem(mem, o.x, o.y, o.x + (nP[0] - o.x) * nk, o.y + (nP[1] - o.y) * nk, nr + 3), nuc = { x: nIn[0], y: nIn[1], r: nr };
-    if (o.nucleus !== false) vac = vac.map(function (p) {
-      var dx = p[0] - nuc.x, dy = p[1] - nuc.y, d = Math.sqrt(dx * dx + dy * dy), g = nr * 1.2;
-      return d < g && d > 0 ? [nuc.x + dx * g / d, nuc.y + dy * g / d, p[2]] : p;
+    /* the mitochondria, each along the cell membrane and whole inside it */
+    var N = mem.length, mW = Math.min(a - W, b - W) * .125, mh = mW * (MT.long - 1) / 2, keep = mW / 2 + 1.8;
+    var mitos = MITO_AT.slice(0, o.mitos || 0).map(function (f) {
+      var i = Math.round(N * f), p = mem[i % N], q = mem[(i + 3) % N], r = mem[(i - 3 + N) % N], tx = q[0] - r[0], ty = q[1] - r[1], l = Math.sqrt(tx * tx + ty * ty), d = keep;
+      tx /= l; ty /= l;
+      function tight() {
+        for (var k = -1; k <= 1; k++) if (lineDist(mem, i - 16, i + 16, p[0] - ty * d + tx * mh * k, p[1] + tx * d + ty * mh * k) < keep) return true;
+        return false;
+      }
+      while (d < mW * 3 && tight()) d += 1;
+      if (d > keep) { d -= 1; for (var h = .5; h > .02; h /= 2) { d += h; if (!tight()) d -= h; } d += .02; }
+      return { x: p[0] - ty * d, y: p[1] + tx * d, w: mW, rot: Math.atan2(ty, tx), tx: tx, ty: ty };
     });
-    return { water: water, pl: pl, e: e, ao: ao, bo: bo, outer: outer, inner: inner, mem: mem, vac: vac, nuc: nuc };
+    /* the vacuole's edge bends round each of them, on the side of the vacuole, with a little cytoplasm between. Worked out as how
+       far the vacuole reaches from the middle of the cell, at each of its points */
+    var spots = o.nucleus === false ? [] : [[nuc.x, nuc.y, nr + 3]];
+    mitos.forEach(function (m) { for (var k = -1; k <= 1; k += .5) spots.push([m.x + m.tx * mh * k, m.y + m.ty * mh * k, mW / 2 + 1.6]); });
+    if (spots.length) {
+      var full = vac.map(function (p) { return Math.sqrt((p[0] - o.x) * (p[0] - o.x) + (p[1] - o.y) * (p[1] - o.y)); }), way = [0], turn, j;
+      var reach = function (more) {
+        return vac.map(function (p, i) {
+          var ux = (p[0] - o.x) / full[i], uy = (p[1] - o.y) / full[i], m = full[i];
+          spots.forEach(function (q) {
+            var qx = q[0] - o.x, qy = q[1] - o.y, r = q[2] + more, f = qx * ux + qy * uy, h = qx * qx + qy * qy - f * f;
+            if (f > 0 && h < r * r) m = Math.min(m, f - Math.sqrt(r * r - h));
+          });
+          return m;
+        });
+      };
+      /* how far apart two neighbouring points are, across the line from the middle (they are not evenly spaced) */
+      var apart = function (i, j) {
+        var ax = vac[i][0] - o.x, ay = vac[i][1] - o.y, bx = vac[j][0] - o.x, by = vac[j][1] - o.y;
+        return Math.abs(ax * by - ay * bx) / (full[i] * full[j]) * (full[i] + full[j]) / 2;
+      };
+      for (j = 1; j <= N; j++) way.push(way[j - 1] + apart(j % N, j - 1));
+      /* it leaves them gently: no step from one point to the next is steep, and no corner is sharp */
+      var most = reach(0), far = reach(2);
+      for (turn = 0; turn < 4; turn++) for (j = 0; j < N; j++) {
+        var i0 = turn % 2 ? N - 1 - j : j, i1 = (i0 + (turn % 2 ? 1 : N - 1)) % N;
+        far[i0] = Math.min(far[i0], far[i1] + apart(i0, i1) * 1.7);
+      }
+      for (turn = 0; turn < 4; turn++) far = far.map(function (v, i) {
+        var sum = 0, all = 0;
+        for (var k = i - 9; k <= i + 9; k++) {
+          var jj = (k + N) % N, d = Math.abs(way[jj] - way[i]), w = 1 - Math.min(d, way[N] - d) / 10;
+          if (w > 0) { sum += far[jj] * w; all += w; }
+        }
+        return Math.min(most[i], sum / all);
+      });
+      vac = vac.map(function (p, i) { var k = far[i] / full[i]; return [o.x + (p[0] - o.x) * k, o.y + (p[1] - o.y) * k, p[2]]; });
+    }
+    return { water: water, pl: pl, e: e, ao: ao, bo: bo, outer: outer, inner: inner, mem: mem, vac: vac, nuc: nuc, mitos: mitos };
   }
   function plantCell(c, o) {
     var G = plantGeom(o), water = G.water, a = o.a, b = o.b, W = o.wall || 7, S = o.seed || 1, pl = G.pl, e = G.e, ao = G.ao, bo = G.bo;
@@ -482,18 +613,10 @@
       c.fillStyle = ng; c.beginPath(); c.arc(nx, ny, nr, 0, TAU); c.fill(); c.strokeStyle = C.nucLo; c.lineWidth = 1; c.stroke();
       c.fillStyle = C.nucLo; c.beginPath(); c.arc(nx + nr * .22, ny - nr * .1, nr * .3, 0, TAU); c.fill();
     }
-    var mitoAt = [];
-    for (var m = 0; m < (o.mitos || 0); m++) {
-      /* round the cell, and clear of the nucleus */
-      var mi = (m * .27 + .1 + (S % 3) * .03) % 1; if (Math.abs(mi - .535) < .15) mi = (mi + .17) % 1;
-      var mP = mem[Math.min(mem.length - 1, Math.round(mem.length * mi))], mk = lerp(.895, .9, pl);
-      var mAt = inMem(mem, o.x, o.y, o.x + (mP[0] - o.x) * mk, o.y + (mP[1] - o.y) * mk, Math.min(pa, pb) * .15);
-      mito(c, mAt[0], mAt[1], Math.min(pa, pb) * .24, Math.min(pa, pb) * .1, mP[2] + Math.PI / 2, 0);
-      mitoAt.push(mAt);
-    }
+    G.mitos.forEach(function (m) { mito(c, m.x, m.y, m.w, m.rot, 0); });
     /* the cell membrane: a clear line, on top of everything inside */
     polyPath(c, mem); c.strokeStyle = C.memb; c.lineWidth = 1.5; c.stroke();
-    return { mem: mem, vac: vac, inner: inner, outer: outer, pl: pl, nuc: G.nuc, ao: ao, bo: bo, mitos: mitoAt };
+    return { mem: mem, vac: vac, inner: inner, outer: outer, pl: pl, nuc: G.nuc, ao: ao, bo: bo, mitos: G.mitos.map(function (m) { return [m.x, m.y]; }) };
   }
 
   /* An animal cell: a cell membrane, cytoplasm and nucleus, and no wall.
@@ -516,14 +639,20 @@
       ng.addColorStop(0, C.nuc0); ng.addColorStop(1, C.nuc1);
       c.fillStyle = ng; c.beginPath(); c.arc(nx, ny, nr, 0, TAU); c.fill(); c.strokeStyle = C.nucLo; c.lineWidth = 1; c.stroke();
       c.fillStyle = C.nucLo; c.beginPath(); c.arc(nx + nr * .22, ny - nr * .1, nr * .3, 0, TAU); c.fill();
-      for (var m = 0; m < 4; m++) { var mth = m * 1.7 + S; mito(c, o.x + R * .62 * Math.cos(mth), o.y + R * .6 * Math.sin(mth), o.r * .26, o.r * .11, mth + 1, 0); }
+      /* the mitochondria, each half way between the nucleus and the cell membrane, also when the cell has shrunk */
+      for (var m = 0; m < 4; m++) {
+        var mth = m * 1.7 + S, ca = Math.cos(mth), sa = Math.sin(mth), bb = (nx - o.x) * ca + (ny - o.y) * sa, mo = 1e9;
+        var mi = bb + Math.sqrt(Math.max(0, nr * nr - (nx - o.x) * (nx - o.x) - (ny - o.y) * (ny - o.y) + bb * bb));
+        pts.forEach(function (p) { var px = p[0] - o.x, py = p[1] - o.y, q = px * ca + py * sa; if (q > 0 && Math.abs(py * ca - px * sa) < o.r * .13) mo = Math.min(mo, q); });
+        mito(c, o.x + ca * (mi + mo) / 2, o.y + sa * (mi + mo) / 2, o.r * .135, mth + Math.PI / 2 + .12 * Math.sin(m * 2.3), 0);
+      }
       c.restore();
     }
     if (br > 0) {
       /* the burst cell: broken pieces of membrane drift apart, and its contents spread into the water */
       var rnd = MemR(S * 7 + 3);
       for (var f = 0; f < 22; f++) {
-        var fa = f / 22 * TAU + rnd() * .2, len = .16 + rnd() * .2, drift = R * (1 + br * (.32 + rnd() * .5));
+        var fa = f / 22 * TAU + rnd() * .2, len = .16 + rnd() * .2, drift = R * (1 + br * (.1 + rnd() * .26));
         c.strokeStyle = 'rgba(196,222,240,' + (.95 - br * .2).toFixed(3) + ')'; c.lineWidth = 2; c.lineCap = 'round';
         c.beginPath(); c.arc(o.x, o.y, drift, fa, fa + len); c.stroke();
       }
@@ -659,7 +788,7 @@
   }
   function D_rr(c, x, y, w, h, r) { rr(c, x, y, w, h, r); }
 
-  global.MemDraw = { C: C, mol: mol, ball: ball, rr: rr, ground: ground, frame: frame, arrow: arrow, heat: heat, heatTint: heatTint, concGraph: concGraph, slopeOf: slopeOf, bilayer: bilayer, carrier: carrier, channel: channel, mito: mito, mitoEdge: mitoEdge, wallBand: wallBand,
+  global.MemDraw = { C: C, across: across, mol: mol, ball: ball, rr: rr, ground: ground, frame: frame, arrow: arrow, heat: heat, heatTint: heatTint, concGraph: concGraph, slopeOf: slopeOf, bilayer: bilayer, carrier: carrier, channel: channel, mito: mito, mitoEdge: mitoEdge, wallBand: wallBand,
                      plantCell: plantCell, plantGeom: plantGeom, animalCell: animalCell, beaker: beaker, beakerGlass: beakerGlass, bag: bag, seedling: seedling, bagPath: bagPath, polyPath: polyPath, boxPts: boxPts,
                      lerp: lerp, clamp: clamp, ease: ease, seg: seg, mixHex: mixHex, TAU: TAU };
 })(window);

@@ -6,8 +6,7 @@
 
    MemFilm(cfg)   a step animation in its own card (WKit: shell, timeline, stepper, mount). While a step waits for the
                   reader the particles go on moving: particles never stop, at equilibrium either (0610 3.1.1). With Reduce
-                  motion nothing moves and each step shows one still with every name. cfg.lines: 3 for bands that hold
-                  three lines (names too long for two, as MemView's o.lines).
+                  motion nothing moves and each step shows one still with every name. cfg.lines and cfg.sides: as MemView's.
    MemView(o)     a station's left picture, with its own buttons and read-outs, running while it is on the screen.
 
    A scene is { W, H, seek(t), to(t), idle(dt), draw(c, t, lay), labels(t), read?(t, pill) }: every frame is worked out from
@@ -22,26 +21,31 @@
   /* The picture takes the whole width of its column, and its names stand in a band above it and a band below it, each
      joined to its part by one upright line that ends ON the part (Daniel, 5 Nov 2026: "put it at the top if you need it").
      Upright lines at different places cannot cross. On a phone each name is a numbered pin, with the words in a key. */
-  function frame(svg, bg, W, H, D, narrow, px, aspect, lines, heads) {
-    var f = px * (W + 4) / D, band = narrow ? f * 1.7 : f * (.59 + 1.18 * (lines || 2)) + 3, hd = heads && !narrow ? f * 1.3 : 0;
-    var vb = { x: -2, y: -band - hd, w: W + 4, h: H + 2 * band + hd, bw: W, bh: H, ex: 0, hd: hd };
+  /* o.lines: how many lines a name may take above and below the drawing (2 and 2; 0: no names there). o.sides: the titles
+     of its sides stand in the band above ('in'), or over it in a row of their own ('over'), or in one line across ('line') */
+  function frame(svg, bg, W, H, D, narrow, px, aspect, o) {
+    var u = (W + 4) / D, f = px * u, ln = o.lines || [2, 2], hd = o.heads && !narrow ? f * 1.3 : 0;
+    function band(n) { return !n ? 2 : narrow ? f * 1.7 : f * (.59 + 1.18 * n) + 3; }
+    /* the titles grow with the picture on a large screen */
+    var k = narrow ? 1 : Math.max(1, Math.min(1.25, D / 760)), sd = !o.sides ? 0 : (narrow ? 62 : o.sides === 'line' ? 35 : 52) * k * u, top = band(ln[0]), bot = band(ln[1]);
+    var up = o.sides === 'in' ? Math.max(sd, top) : sd + top;
+    var vb = { x: -2, y: -up - hd, w: W + 4, h: H + up + bot + hd, bw: W, bh: H, ex: 0, hd: hd };
     /* aspect: the figure's shape (width over height). A picture made smaller by the height of its column stands in the
        middle of the figure, and the width beside it is its names' (25 Nov 2026: at 1101 to 1366 px in a short window the
        long names, "higher concentration of nitrate ions", were cut or ran over each other in bands as narrow as the drawing) */
     if (aspect && aspect * vb.h > vb.w) { vb.ex = (aspect * vb.h - vb.w) / 2; vb.x -= vb.ex; vb.w += 2 * vb.ex; }
     svg.setAttribute('viewBox', K.n1(vb.x) + ' ' + K.n1(vb.y) + ' ' + K.n1(vb.w) + ' ' + K.n1(vb.h));
     bg.setAttribute('x', vb.x); bg.setAttribute('y', vb.y); bg.setAttribute('width', vb.w); bg.setAttribute('height', vb.h);
-    return { f: f, vb: vb, narrow: narrow, to: function (x, y) { return [x, y]; } };
+    return { f: f, u: u, k: k, vb: vb, ln: ln, sd: sd, sides: o.sides, narrow: narrow, to: function (x, y) { return [x, y]; } };
   }
   /* a long name in a band breaks at its meaning ("partially permeable" over "membrane"), never in the middle of either part.
-     Only the drawing is tied: the scene's words stay plain, so the reading time still counts every word. In bands of three
-     lines (loose), a second part too long for one line breaks at its own words, under the first part */
-  var FIRST_LINES = ['outside the cell:', 'inside the cell:', 'partially permeable', 'water fills', 'cytoplasm of a'];
-  function tied(text, loose) {
-    var t = String(text), keep = function (x) { return x.replace(/ /g, '\u00A0'); };
+     Only the drawing is tied: the scene's words stay plain, so the reading time still counts every word */
+  var FIRST_LINES = ['partially permeable', 'water fills', 'cytoplasm of a'];
+  function tied(text) {
+    var t = String(text).replace(/water potential/g, 'water\u00A0potential'), keep = function (x) { return x.replace(/ /g, '\u00A0'); };
     for (var i = 0; i < FIRST_LINES.length; i++) {
       var a = FIRST_LINES[i];
-      if (t.indexOf(a + ' ') === 0) { var rest = t.slice(a.length + 1); return keep(a) + ' ' + (loose && rest.length > 22 ? rest : keep(rest)); }
+      if (t.indexOf(a + ' ') === 0) return keep(a) + ' ' + keep(t.slice(a.length + 1));
     }
     return t;
   }
@@ -75,7 +79,7 @@
       v = MC.measureText(String(t)).width / 100;
       if (!document.fonts || !document.fonts.check || document.fonts.check(fnt.replace('100px', '16px'))) MW[k] = v;
     }
-    return v * font;
+    return v * font + (/lb--chip/.test(cls || '') ? font * .9 : 0);          /* a name on its own colour: the colour stands a little past the words */
   }
   /* heads: the title of a whole thing in the picture ("plant cell", "animal cell"), in a row of its own above the names,
      over the middle of its thing and with no line, as a photograph's headings (27 Nov 2026: in a short window the plant
@@ -84,32 +88,90 @@
     var vb = lay.vb, f = lay.f, lo = vb.x + 4, hi = vb.x + vb.w - 4;
     return heads.map(function (q) {
       var w = measure(q.text, f, 'head') * 1.06, x = Math.max(lo + w / 2, Math.min(hi - w / 2, q.x));
-      return '<text class="cellv__head" x="' + K.n1(x) + '" y="' + K.n1(vb.y + f * 1.02) + '" text-anchor="middle" style="font-size:' + K.n1(f) + 'px">' + L.esc(q.text) + '</text>';
+      return '<text class="cellv__head" x="' + K.n1(x) + '" y="' + K.n1(vb.y + lay.sd + f * 1.02) + '" text-anchor="middle" style="font-size:' + K.n1(f) + 'px">' + L.esc(q.text) + '</text>';
     }).join('');
   }
-  function putNames(lay, items, narrow, key, lines) {
+  /* ---------- the titles of a picture's sides ----------
+     Where a picture compares two sides (a higher and a lower concentration, a higher and a lower water potential), each side
+     has its title over the whole of it, in a bar, its key words large: red is the higher, blue the lower, grey neither
+     (Daniel, 30 Nov 2026: "you're showing these with labels that are very easy to miss ... make them more visible so the
+     students immediately sees where is the lower water potential, where is the higher water potential"). A title is a label:
+     tone 'hi', 'lo' or '', big (the key words), small (of what, and where), and the two ends of its side. Its `text` says it
+     all, for the reading time and the tools. A `spot` is the same on a part inside the drawing, with the part's width. */
+  function say(big, small) { return big.charAt(0).toLowerCase() + big.slice(1) + (small ? (/^(of|in|than) /.test(small) ? ' ' : ', ') + small : ''); }
+  function title(id, tone, big, small, x0, x1) {
+    return { id: id, text: say(big, small), big: big, small: small, span: [x0, x1], x: (x0 + x1) / 2, y: 0, side: 'T', cls: 'lb--title' + (tone ? ' lb--' + tone : '') };
+  }
+  function spot(id, tone, big, x, y, room) { return { id: id, text: say(big), big: big, spot: room, x: x, y: y, side: 'T', cls: 'lb--title' + (tone ? ' lb--' + tone : '') }; }
+  function box(q, x, y, w, h, u, rows) {
+    var H = rows.reduce(function (n, r) { return n + r.px * 1.2; }, 0), k = Math.min(1, (h / u - 7) / H), y0 = y + h / 2 - H * k * u / 2, least = 1e9, out = '';
+    rows.forEach(function (r) {
+      var p = r.px * k * u; y0 += p * 1.2; least = Math.min(least, p);
+      out += r.parts.map(function (d, i) {
+        return '<tspan class="' + (d.small ? 'lb__small' : 'lb__big') + '" ' + (i ? 'dx="' + K.n1(9 * u) + '"' : 'x="' + K.n1(x + w / 2) + '" y="' + K.n1(y0 - p * .31) + '"') + ' style="font-size:' + K.n1(d.px * k * u) + 'px">' + L.esc(d.t) + '</tspan>';
+      }).join('');
+    });
+    return '<g class="lb ' + q.cls + '" data-lab="' + L.esc(q.id) + '" opacity="' + (q.op == null ? 1 : q.op) + '"><rect class="lb__bar" x="' + K.n1(x) + '" y="' + K.n1(y) + '" width="' + K.n1(w) + '" height="' + K.n1(h) + '" rx="' + K.n1(8 * u) + '"/>' +
+      '<text class="lb__txt" text-anchor="middle" style="font-size:' + K.n1(least) + 'px">' + out + '</text></g>';
+  }
+  function titleSvg(lay, q, taken) {
+    var u = lay.u, k = lay.k, vb = lay.vb, nar = lay.narrow, big = q.big, small = q.small || '', said = String(q.text).split(', then ');
+    /* the still of a step in which a title changed says both, in order */
+    if (said.length > 1) { big = said[0].charAt(0).toUpperCase() + said[0].slice(1) + ','; small = 'then ' + said[said.length - 1]; }
+    if (q.spot) {
+      /* one line where its part has the room (q.spot, its width), else two */
+      var space = q.spot / u - 8, want = nar ? 12 : 15 * k, ls = measure(big, want, 'head') + 18 <= space ? [big] : big.replace(' ', '|').split('|');
+      var wide = function (px) { return Math.max.apply(null, ls.map(function (t) { return measure(t, px, 'head'); })) + 16; };
+      /* a part too small for its words (a phone's plasmolysed cell) keeps its title in the bar over the picture only */
+      if (wide(11.5) > space + 8) return '';
+      var ps = Math.max(11.5, Math.min(want, 15 * (space - 16) / (wide(15) - 16))), ws = wide(ps), hs = ls.length * ps * 1.2 + 10;
+      return box(q, q.x - ws * u / 2, q.y - hs * u / 2, ws * u, hs * u, u, ls.map(function (t) { return { px: ps, parts: [{ t: t, px: ps }] }; }));
+    }
+    /* its side, less the room a name of the band above needs (the divider's, the membrane's) */
+    var x0 = q.span[0], x1 = q.span[1], mid = (x0 + x1) / 2;
+    taken.forEach(function (n) { if (n[1] > x0 && n[0] < x1) { if ((n[0] + n[1]) / 2 > mid) x1 = Math.min(x1, n[0] - 7 * u); else x0 = Math.max(x0, n[1] + 7 * u); } });
+    var w = x1 - x0, h = lay.sd - 5 * u, y = lay.sides === 'in' ? -h - 4 * u : vb.y + u, room = w / u - 18, rows;
+    function fit(t, want, least, kind) { return Math.max(least, Math.min(want, room / measure(t, 1, kind))); }
+    if (lay.sides === 'line' && !nar) {
+      var kl = Math.min(k, room / (measure(big, 18, 'head') + measure(small, 14, 'lb--hi') + 9));
+      rows = [{ px: 18 * kl, parts: [{ t: big, px: 18 * kl }, { t: small, px: 14 * kl, small: true }] }];
+    } else {
+      var pp = nar ? 12 : fit(small, 14 * k, 12.2, 'lb--hi'), sm = !small ? [] : measure(small, pp, 'lb--hi') <= room + 1 ? [small] : small.replace(', ', ',|').split('|');
+      /* on a phone a long title breaks after its place ("Outside the cell:") */
+      var bigs = nar && measure(big, 13, 'head') > room ? big.replace(': ', ':|').split('|') : [big];
+      rows = bigs.map(function (t) { var pb = fit(t, nar ? 16 : 19 * k, nar ? 11.5 : 13, 'head'); return { px: pb, parts: [{ t: t, px: pb }] }; }).concat(sm.map(function (t) { return { px: pp, parts: [{ t: t, px: pp, small: true }] }; }));
+    }
+    return box(q, x0, y, w, h, u, rows);
+  }
+  function putNames(lay, items, narrow, key) {
     var heads = narrow || !lay.vb.hd ? [] : items.filter(function (q) { return q.head; });
     if (heads.length) items = items.filter(function (q) { return !q.head; });
+    var titles = items.filter(function (q) { return q.span || q.spot; });
+    if (titles.length) items = items.filter(function (q) { return !q.span && !q.spot; });
     var vb = lay.vb, ex = vb.ex || 0, o = { items: items, left: -2, right: vb.bw + 2, font: lay.f, top: vb.y + 4, bottom: vb.y + vb.h - 4, bandT: -3, bandB: vb.bh + 3, bandL: 2 - ex, bandR: vb.bw - 2 + ex };
+    function titlesSvg(taken) { return titles.map(function (q) { return titleSvg(lay, q, taken); }).join(''); }
     if (narrow) {
       var P = L.pinLabels(Object.assign({}, o, { gap: 4 }));
       if (key) { key.hidden = !P.order.length; key.innerHTML = P.order.map(function (q) { return '<li><b>' + q.n + '</b> ' + L.esc(q.text) + '</li>'; }).join(''); }
-      return P.svg;
+      return titlesSvg([]) + P.svg;
     }
     if (key) key.hidden = true;
-    o.items = items.map(function (q) { return Object.assign({}, q, { text: tied(q.text, lines > 2) }); });
+    o.items = items.map(function (q) { return Object.assign({}, q, { text: tied(q.text) }); });
     /* a band whose names cannot all stand clear of each other at this size has them a little smaller, down to .875 of
-       their size (12.25 px on the screen or more), before any would run over another (27 Nov 2026: in a 1101 px window
-       the carrier film's three bottom names, the longest "outside the cell: lower concentration of nitrate ions") */
-    var f0 = lay.f, f = f0, nl = lines || 2;
-    function fits(ff) {
-      return ['T', 'B'].every(function (sd) {
-        var it = o.items.filter(function (q) { return q.side === sd && !q.hidden; });
-        return !it.length || L.labelBand(it, { font: ff, bandL: o.bandL, bandR: o.bandR, left: o.left, right: o.right, lines: nl, measure: measure }).fits;
-      });
+       their size (12.25 px on the screen or more), before any would run over another */
+    var f0 = lay.f, f = f0;
+    function bandOf(sd, ff) {
+      var it = o.items.filter(function (q) { return q.side === sd && !q.hidden; });
+      return L.labelBand(it, { font: ff, bandL: o.bandL, bandR: o.bandR, left: o.left, right: o.right, lines: lay.ln[sd === 'T' ? 0 : 1], measure: measure });
     }
+    function fits(ff) { return bandOf('T', ff).fits && bandOf('B', ff).fits; }
     if (!fits(f0)) { f = f0; for (var k = 1; k <= 5; k++) if (fits(f0 * (1 - .025 * k))) { f = f0 * (1 - .025 * k); break; } }
-    return L.labels(Object.assign({}, o, { font: f, gap: 6, width: 150, lines: nl, measure: measure })) + headsSvg(lay, heads);
+    var taken = lay.sides === 'in' ? bandOf('T', f).at.map(function (a) { return [a.c - a.w / 2, a.c + a.w / 2]; }) : [];
+    /* each band with its own number of lines */
+    var names = ['T', 'B'].map(function (sd, i) {
+      return L.labels(Object.assign({}, o, { items: o.items.filter(function (q) { return q.side === sd; }), font: f, gap: 6, width: 150, lines: lay.ln[i], measure: measure }));
+    }).join('');
+    return titlesSvg(taken) + names + headsSvg(lay, heads);
   }
 
   /* the canvas under an svg: both show the same model units */
@@ -153,7 +215,7 @@
         if (still || exact) { scene.seek(t); exact = false; } else scene.to(t);
         canvasOnly(t);
         var items = L.stillItems(still, itemsAt, itemsAt(tt), tt, memo, narrow + '|' + lay.f);
-        gLab.innerHTML = putNames(lay, items, narrow, key, cfg.lines);
+        gLab.innerHTML = putNames(lay, items, narrow, key);
         if (scene.read) scene.read(t, S.pill);
         if (!raf && !still && !L.still() && !global.__memFreeze) raf = requestAnimationFrame(amble);
       }
@@ -190,11 +252,11 @@
       sp = L.stepper({ steps: K.readerSteps(steps, TL.R), end: TL.end, render: draw, flow: TL.flow, stills: K.stillsOf(steps, TL) });
       var box = K.mount(S, sp, 'mf', cfg.key ? [{ key: cfg.key }].concat(cfg.notes || []) : (cfg.notes || []), function (Dw, nar, room) {
         narrow = nar;
-        lay = frame(svg, bg, scene.W, scene.H, Dw, nar, 14.5, 0, cfg.lines);
+        lay = frame(svg, bg, scene.W, scene.H, Dw, nar, 14.5, 0, cfg);
         /* room: the height the picture's column leaves it (WKit.mount). A taller drawing is made smaller to fit, in the
            middle of the width, and its names keep their size and may stand in the width beside it (as MemView's) */
         var want = Dw * lay.vb.h / lay.vb.w;
-        if (room >= 120 && room < want - 1) lay = frame(svg, bg, scene.W, scene.H, room * lay.vb.w / lay.vb.h, nar, 14.5, Dw / room, cfg.lines);
+        if (room >= 120 && room < want - 1) lay = frame(svg, bg, scene.W, scene.H, room * lay.vb.w / lay.vb.h, nar, 14.5, Dw / room, cfg);
       });
       var seek0 = box.__seek, wasIn = false;
       box.__seek = function (t) { exact = true; return seek0(t); };
@@ -205,8 +267,8 @@
 
   /* ---------- a station's left picture ----------
      o = { scene, cls?, buttons?: [[id, label]], say(state)?, read?: [[key, label, icon?, words behind the icon?]], cL, cR,
-         lines? (3: bands that hold three lines, for names too long for two), heads? (a row of headings above the names:
-         the scene's labels marked head: true),
+         lines? (how many lines a name may take, [above, below]), sides? (where the titles of its sides stand: see frame),
+         heads? (a row of headings above the names: the scene's labels marked head: true),
          key?: { all: [[kind, name], …], sets: [[name, …], …] (what each state shows), now() (the names shown now) } }
      returns { el, setButtons(id), repaint(), labels(), stage: ... } for a view to wrap in Views.add */
   function MemView(o) {
@@ -274,24 +336,24 @@
       lastKey = key; narrow = rw < 440;
       var cs = global.getComputedStyle(root), pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom), gap = parseFloat(cs.rowGap) || 6;
       var room = H0 - pad - (bar.hidden ? 0 : bar.offsetHeight + gap) - (keyEl ? keyEl.offsetHeight + gap : 0) - (o.read ? read.offsetHeight + gap : 0) - (pk.hidden ? 0 : pk.offsetHeight + gap);
-      lay = frame(svg, bg, scene.W, scene.H, rw, narrow, 14, 0, o.lines, o.heads);
+      lay = frame(svg, bg, scene.W, scene.H, rw, narrow, 14, 0, o);
       var want = rw * lay.vb.h / lay.vb.w;
       /* on a phone the picture scrolls with the page, whatever its height; in a column it fits the room there is */
       var fits = (global.matchMedia && global.matchMedia('(max-width: 1000px)').matches) || room < 120 ? want : Math.min(room, want);
       fig.style.height = Math.round(fits) + 'px';
       /* a picture limited by the height of its column: the names keep their size on the screen all the same, and may stand
          in the width beside the drawing */
-      if (fits < want - 1) lay = frame(svg, bg, scene.W, scene.H, fits * lay.vb.w / lay.vb.h, narrow, 14, rw / fits, o.lines, o.heads);
+      if (fits < want - 1) lay = frame(svg, bg, scene.W, scene.H, fits * lay.vb.w / lay.vb.h, narrow, 14, rw / fits, o);
       return true;
     }
     function names() {
       if (!lay) return;
       var items = scene.labels().map(function (q) {
-        var p = lay.to(q.x, q.y), it = { id: q.id, text: q.text, x: p[0], y: p[1], side: q.side, pri: q.pri, cls: q.cls, head: q.head };
+        var p = lay.to(q.x, q.y), it = { id: q.id, text: q.text, x: p[0], y: p[1], side: q.side, pri: q.pri, cls: q.cls, head: q.head, span: q.span, spot: q.spot, big: q.big, small: q.small };
         if (q.alts) it.alts = q.alts.map(function (a) { return lay.to(a[0], a[1]); });
         return it;
       });
-      gLab.innerHTML = putNames(lay, items, narrow, pk, o.lines);
+      gLab.innerHTML = putNames(lay, items, narrow, pk);
       /* the numbered names keep the height of their fullest state at this width, so the picture does not jump between buttons */
       if (!pk.hidden) {
         var w = Math.round(fig.getBoundingClientRect().width);
@@ -334,7 +396,7 @@
     };
   }
 
-  global.MemStage = { attach: attach };
+  global.MemStage = { attach: attach, title: title, spot: spot };
   global.MemFilm = MemFilm;
   global.MemView = MemView;
 })(window);
