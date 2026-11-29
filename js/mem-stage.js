@@ -209,32 +209,19 @@
          the scene's labels marked head: true),
          key?: { all: [[kind, name], …], sets: [[name, …], …] (what each state shows), now() (the names shown now) } }
      returns { el, setButtons(id), repaint(), labels(), stage: ... } for a view to wrap in Views.add */
-  /* one short flash of a tab (none with Reduce motion: the CSS keeps no animation there) */
-  function flashTab(x) { x.classList.remove('psw__tab--flash'); void x.offsetWidth; x.classList.add('psw__tab--flash'); }
-
   function MemView(o) {
     var root = h('div', 'memv ' + (o.cls || ''));
-    /* the picture's switch (Daniel, 28 Nov 2026): its name in words, then one joined row of tabs standing on the picture's top
-       edge, the chosen one filled; a button that does something rather than choose (memv__btn--act: Run again) stands apart */
     var bar = h('div', 'vbar memv__bar');
-    var btn = {}, chosen = null, barAt = 0;
-    var isAct = function (b) { return /memv__btn--act/.test(b[2] || ''); };
-    var picks = (o.buttons || []).filter(function (b) { return !isAct(b); });
-    var tabs = bar, acts = bar;
-    if (picks.length > 1) {
-      bar.classList.add('psw');
-      var nm = h('span', 'psw__name', o.barLabel || 'What to show'); nm.id = 'psw' + Math.random().toString(36).slice(2, 8);
-      tabs = h('div', 'psw__tabs'); tabs.setAttribute('role', 'group'); tabs.setAttribute('aria-labelledby', nm.id);
-      bar.appendChild(nm); bar.appendChild(tabs);
-      if (picks.length < (o.buttons || []).length) { acts = h('div', 'psw__acts'); bar.appendChild(acts); }
-    } else { bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', o.barLabel || 'What to show'); }
+    bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', o.barLabel || 'What to show');
+    var btn = {};
     (o.buttons || []).forEach(function (b) {
-      var act = isAct(b), tab = picks.length > 1 && !act;
-      var x = h('button', 'memv__btn' + (tab ? ' psw__tab' : '') + (b[2] ? ' ' + b[2] : ''), b[1]); x.type = 'button'; x.setAttribute('data-b', b[0]);
-      x.__act = act;
-      x.addEventListener('click', function () { barAt = Date.now(); if (o.onButton) o.onButton(b[0]); });
-      btn[b[0]] = x; (tab ? tabs : acts).appendChild(x);
+      var x = h('button', 'memv__btn' + (b[2] ? ' ' + b[2] : ''), b[1]); x.type = 'button'; x.setAttribute('data-b', b[0]);
+      x.addEventListener('click', function () { if (o.onButton) o.onButton(b[0]); });
+      btn[b[0]] = x; bar.appendChild(x);
     });
+    /* the words that say what the buttons do, before a row of two or more choices of picture (Daniel, 28 Nov 2026: "make it
+       more obvious that the students can change between images"; his choice B) */
+    if ((o.buttons || []).length && global.PicButtons) global.PicButtons.mark(bar);
     if (!(o.buttons || []).length) bar.hidden = true;
     var fig = h('figure', 'memv__fig');
     var svg = document.createElementNS(K.NS, 'svg');
@@ -333,16 +320,13 @@
       raf = requestAnimationFrame(loop);
     }
     var ro = global.ResizeObserver ? new ResizeObserver(function () { if (root.isConnected) full(); }) : null, wasIn = false;
-    if (ro) ro.observe(root);
+    /* the button row too: it settles to one row after the first drawing (labs-shared/picbuttons fits its words), and the
+       picture must then take the room it gives back (29 Nov 2026: the anaerobic picture stayed 35 px short) */
+    if (ro) { ro.observe(root); ro.observe(bar); }
     whenFonts(function () { if (root.isConnected) { wasIn = true; full(); return true; } return !wasIn; });
     return {
       el: root, pill: pill, names: names, paint: paint, full: full,
-      press: function (id) {
-        Object.keys(btn).forEach(function (k) { if (!btn[k].__act) btn[k].setAttribute('aria-pressed', k === id ? 'true' : 'false'); });
-        /* a card, not the switch, changed the picture: the chosen tab flashes once, so the eye finds what changed */
-        if (chosen !== null && id !== chosen && btn[id] && Date.now() - barAt > 600) flashTab(btn[id]);
-        chosen = id;
-      },
+      press: function (id) { Object.keys(btn).forEach(function (k) { if (!/memv__btn--act/.test(btn[k].className)) btn[k].setAttribute('aria-pressed', k === id ? 'true' : 'false'); }); },
       button: function (id) { return btn[id]; },
       start: function () { running = true; tsLast = null; if (!raf) raf = requestAnimationFrame(loop); full(); },
       stop: function () { running = false; if (raf) cancelAnimationFrame(raf); raf = null; },
@@ -350,7 +334,7 @@
     };
   }
 
-  global.MemStage = { attach: attach, flashTab: flashTab };
+  global.MemStage = { attach: attach };
   global.MemFilm = MemFilm;
   global.MemView = MemView;
 })(window);
