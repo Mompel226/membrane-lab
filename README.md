@@ -7,7 +7,7 @@
 [![Open the lab](https://img.shields.io/badge/▶_Open_the_lab-0969DA?style=for-the-badge&logoColor=white)](https://nlcsbiology.com/membrane-lab/)
 
 ![11 stations](https://img.shields.io/badge/11-stations-0F6B57)
-![94 questions](https://img.shields.io/badge/94-questions-8A5A0E)
+![99 questions](https://img.shields.io/badge/99-questions-8A5A0E)
 ![Marks itself](https://img.shields.io/badge/questions-mark_themselves-0B6A8C)
 ![No sign-up](https://img.shields.io/badge/students-no_sign--up_needed-6FA287)
 
@@ -29,7 +29,7 @@ the answer.
 |  |  |
 |---|---|
 | 🧭 **11 stations** | diffusion · through the cell membrane · the rate of diffusion · water, the solvent · osmosis · osmosis in dialysis tubing · plant cells in solutions · water and organisms · active transport · root hairs and ions · the three compared |
-| ✍️ **94 questions** | fill the gaps · multiple choice · put in order · match up · sort into groups · tick a grid · drag the words · press the part on a photograph |
+| ✍️ **99 questions** | fill the gaps · multiple choice · put in order · match up · sort into groups · tick a grid · drag the words · press the part on a photograph |
 | ⚛️ **Particles that keep moving** | every particle moves at random, for ever, in both directions. A net movement is what is left when the crossings each way are counted, and the counters show it |
 | 🎬 **Step by step** | diffusion, from a whole cell down to its membrane, osmosis, a plant cell gaining and losing water, and a protein carrier using energy from respiration |
 | ⚖️ **One factor at a time** | two boxes that differ in temperature, concentration gradient, surface area or distance: watch which one moves more particles across |
