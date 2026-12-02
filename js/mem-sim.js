@@ -44,7 +44,8 @@
                    door?, y0?, y1? } | null,   (door: a wall 2 × hw thick with an opening, y0–y1, right through it: in the
                                                 opening particles move in straight lines and hit each other as anywhere,
                                                 so they may come back, and a longer opening takes longer)
-           kinds: { name: { n: [left, right], speed, through?, r?, keep? } }, margin?, hit? }
+           kinds: { name: { n: [left, right], speed, through?, r?, keep? } }, margin?, hit?,
+           clear?(x, y, r) → may a particle start here? (solid shapes of a scene's own, whose hits its onMove works out) }
      Without a gate there is one region, and n[0] particles of each kind. */
   function Sim(o) {
     this.o = o; this.w = o.w; this.h = o.h;
@@ -62,6 +63,7 @@
     this.A = new Float32Array(n); this.SP = new Float32Array(n);   /* each particle's turn on itself, and how fast */
     this.K = new Uint8Array(n); this.TR = new Int8Array(n);         /* TR: crossing the wall (+1 to the right, -1 to the left) */
     this.LN = new Float32Array(n);                                  /* the channel a crossing particle is in, or -1 */
+    this.PK = new Uint8Array(n);                                    /* parked: the scene moves this one itself (an ion that a protein carrier holds), so it is not stepped and hits nothing */
     this.ED = new Uint8Array(n);                                    /* passing through the open far edge of a side: 1, 2 coming in at the left, the right; 3, 4 going out there (`keep`) */
     this.hit = !!o.hit;
     if (this.hit) {
@@ -88,7 +90,7 @@
     this.ba = this.kinds.map(function () { return 0; });            /* crossed right → left */
     this.side = this.kinds.map(function (k) { return [k.n[0], g ? k.n[1] : 0]; });
     this.trail = [];
-    this.ED.fill(0); this.DS = null;
+    this.ED.fill(0); this.PK.fill(0); this.DS = null;
     this.kinds.forEach(function (k, ki) {
       [0, 1].forEach(function (s) {
         if (s && !g) return;
@@ -98,6 +100,8 @@
           var bx = 0, by = 0, bd = -1;
           for (var t = 0; t < 10; t++) {
             var x = x0 + r() * (x1 - x0), y = y0 + r() * (y1 - y0), d = 1e9;
+            /* `clear(x, y, r)`: where a solid shape of the scene stands, no particle starts */
+            for (var c0 = 0; self.o.clear && c0 < 400 && !self.o.clear(x, y, k.r || 0); c0++) { x = x0 + r() * (x1 - x0); y = y0 + r() * (y1 - y0); }
             for (var j = 0; j < i; j++) { var dx = self.X[j] - x, dy = self.Y[j] - y, q = dx * dx + dy * dy; if (q < d) d = q; }
             if (d > bd) { bd = d; bx = x; by = y; }
           }
@@ -116,15 +120,15 @@
   /* two solid particles that touch push apart, and each turns away. Each keeps its own speed. */
   Sim.prototype.collide = function () {
     var n = this.N, X = this.X, Y = this.Y, VX = this.VX, VY = this.VY, TR = this.TR, K = this.K, RK = this.RK, g = this.gate;
-    var cs = this.cs, cols = this.cols, rows = this.rows, head = this.head, next = this.next, w = this.w, h = this.h, m = 3, ED = this.ED, i;
+    var cs = this.cs, cols = this.cols, rows = this.rows, head = this.head, next = this.next, w = this.w, h = this.h, m = 3, ED = this.ED, PK = this.PK, i;
     head.fill(-1);
     for (i = 0; i < n; i++) {
-      if (TR[i] || !RK[K[i]] || ED[i] > 2) continue;
+      if (TR[i] || PK[i] || !RK[K[i]] || ED[i] > 2) continue;
       var id = Math.max(0, Math.min(cols - 1, Math.floor(X[i] / cs))) + Math.max(0, Math.min(rows - 1, Math.floor(Y[i] / cs))) * cols;
       next[i] = head[id]; head[id] = i;
     }
     for (i = 0; i < n; i++) {
-      if (TR[i] || !RK[K[i]] || ED[i] > 2) continue;
+      if (TR[i] || PK[i] || !RK[K[i]] || ED[i] > 2) continue;
       var ci = Math.max(0, Math.min(cols - 1, Math.floor(X[i] / cs))), cj = Math.max(0, Math.min(rows - 1, Math.floor(Y[i] / cs)));
       for (var b = Math.max(0, cj - 1); b <= Math.min(rows - 1, cj + 1); b++) {
         for (var a = Math.max(0, ci - 1); a <= Math.min(cols - 1, ci + 1); a++) {
@@ -144,7 +148,7 @@
     }
     /* a push never carries a particle out of the box or through the wall */
     for (i = 0; i < n; i++) {
-      if (TR[i] || ED[i]) continue;
+      if (TR[i] || ED[i] || PK[i]) continue;
       var rq = RK[K[i]] || 0, e = Math.max(m, rq);
       if (Y[i] < e) Y[i] = e; else if (Y[i] > h - e) Y[i] = h - e;
       if (X[i] < e) X[i] = e; else if (X[i] > w - e) X[i] = w - e;
@@ -191,7 +195,7 @@
   Sim.prototype.free = function (i, x) {
     var X = this.X, Y = this.Y, RK = this.RK, K = this.K;
     for (var j = 0; j < this.N; j++) {
-      if (j === i || this.TR[j] || this.ED[j]) continue;
+      if (j === i || this.TR[j] || this.ED[j] || this.PK[j]) continue;
       var dx = X[j] - x, dy = Y[j] - Y[i], R = (RK[K[i]] || 0) + (RK[K[j]] || 0) - 1;
       if (dx * dx + dy * dy < R * R) return false;
     }
@@ -213,6 +217,7 @@
       /* e: a particle turns where its own edge meets the edge of the box or a wall, never where its middle does */
       var ki = this.K[i], k = this.kinds[ki], sp = k.speed * heat, rr = k.r || 0, e = Math.max(m, rr);
       this.A[i] += this.SP[i] * DT * Math.max(.6, heat);
+      if (this.PK[i]) continue;
       if (this.TR[i]) {
         var dir = this.TR[i];
         /* inside the wall: it goes on to the other side, at its own pace; in a channel, in single file behind the one ahead */

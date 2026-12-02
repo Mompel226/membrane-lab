@@ -5,9 +5,10 @@
 
    TRUE SIZES (memory true-relative-sizes). The molecular pictures are drawn in nanometres, `u` model units to the
    nanometre, so all their parts keep their true sizes beside each other:
-     water 0.28 nm · oxygen 0.35 · carbon dioxide 0.5 · urea 0.5 · nitrate ion 0.45 · magnesium ion 0.17 (with its water
-     shell about 0.8) · glucose 0.9 · sucrose 1.2 × 0.7 · the cell membrane 5 nm thick · a protein carrier 6 nm long.
-   The atoms keep the colours of the Y7 cell game (oxygen coral, hydrogen white, carbon slate, nitrogen blue).
+     water 0.28 nm · oxygen 0.35 · carbon dioxide 0.5 · urea 0.5 · nitrate ion 0.45 · phosphate ion 0.5 · potassium ion 0.28 ·
+     magnesium ion 0.17 (with its water shell about 0.8) · glucose 0.9 · sucrose 1.2 × 0.7 · the cell membrane 5 nm thick · a protein carrier 6 nm long.
+   The atoms keep the colours of the Y7 cell game (oxygen coral, hydrogen white, carbon slate, nitrogen blue); phosphorus is
+   orange and potassium lilac.
    These pictures are a dark "screen" in the bright and the dark version alike, so their colours are the same in both.
    ============================================================ */
 (function (global) {
@@ -30,7 +31,7 @@
     dilute: ['#1B5476', '#123E5A'], conc: ['#6A4E28', '#4B3519'], cytoDark: ['#3C3524', '#2A2519'],
     /* atoms */
     o: ['#FFD9D2', '#FF7468', '#B83A34'], h: ['#FFFFFF', '#E6EEF5', '#94A6B6'], c: ['#C7D0DF', '#76839C', '#3E4A61'],
-    n: ['#D7E7FF', '#6FA5FF', '#2D5FB8'], mg: ['#E9FFE2', '#7EDB6B', '#2F8C3A'], scent: ['#FFE3F1', '#FF7FBF', '#B3307E'],
+    n: ['#D7E7FF', '#6FA5FF', '#2D5FB8'], mg: ['#E9FFE2', '#7EDB6B', '#2F8C3A'], p: ['#FFE6C2', '#FFA63D', '#B5600C'], k: ['#F1E3FF', '#B98AF2', '#6D3DB5'], scent: ['#FFE3F1', '#FF7FBF', '#B3307E'],
     air: ['#DCE6F0', '#8FA4B8', '#51667A'],
     sugar: '#FFC95C', sugarLo: '#B9831C', sugarHi: '#FFE9B3',
     /* the membrane */
@@ -62,20 +63,26 @@
     co2: [['o', -.118, 0, .132], ['o', .118, 0, .132], ['c', 0, 0, .128]],
     urea: [['h', -.205, .108, .07], ['h', -.13, .205, .07], ['h', .205, .108, .07], ['h', .13, .205, .07], ['n', -.122, .07, .118], ['n', .122, .07, .118], ['o', 0, -.142, .13], ['c', 0, 0, .115]],
     nitrate: [['o', 0, -.135, .132], ['o', .117, .068, .132], ['o', -.117, .068, .132], ['n', 0, 0, .105]],
+    phosphate: [['o', 0, -.158, .13], ['o', .158, 0, .13], ['o', 0, .158, .13], ['o', -.158, 0, .13], ['p', 0, 0, .15]],
+    potassium: [['k', 0, 0, .138]],
     mg: [['mg', 0, 0, .092]],
     scent: [['scent', 0, 0, .19]],
     air: [['air', -.058, 0, .125], ['air', .058, 0, .125]]
   };
   var CACHE = {};
   /* a molecule as a small picture, made once for each size on the screen, so hundreds can move at 60 frames a second */
-  function sprite(name, px) {
-    var key = name + '@' + Math.round(px);
+  function sprite(name, px, edge) {
+    var key = name + (edge ? '+@' : '@') + Math.round(px);
     if (CACHE[key]) return CACHE[key];
     var R = name === 'sucrose' ? .66 : name === 'glucose' ? .5 : .33, size = Math.ceil(2 * R * px) + 4;
     var cv = document.createElement('canvas'); cv.width = cv.height = size;
     var g = cv.getContext('2d'); g.translate(size / 2, size / 2); g.scale(px, px);
     if (name === 'sucrose' || name === 'glucose') sugarRing(g, name === 'sucrose');
-    else MOL[name].forEach(function (a) { ball(g, a[1], a[2], a[3], C[a[0]]); });
+    else {
+      /* `edge`: a thin dark edge round the whole molecule, so that its pale atoms are seen on a pale ground (the cytoplasm of a whole cell) too */
+      if (edge) { g.fillStyle = 'rgba(52,38,24,.82)'; MOL[name].forEach(function (a) { g.beginPath(); g.arc(a[1], a[2], a[3] + .034, 0, TAU); g.fill(); }); }
+      MOL[name].forEach(function (a) { ball(g, a[1], a[2], a[3], C[a[0]]); });
+    }
     return (CACHE[key] = { cv: cv, half: (size / 2) / px });
   }
   /* a sugar as its ring(s): six carbon-oxygen corners, in the amber the Y7 cell game gives sugars */
@@ -101,8 +108,8 @@
     } else one(0, 0, .35, 6, .2);
   }
   /* draw molecule `name` at (x, y), turned by a, at u model units to the nanometre */
-  function mol(c, name, x, y, a, u, alpha) {
-    var T = c.getTransform(), k = T.a, sp = sprite(name, k * u), H = sp.half * u;
+  function mol(c, name, x, y, a, u, alpha, edge) {
+    var T = c.getTransform(), k = T.a, sp = sprite(name, k * u, edge), H = sp.half * u;
     if (alpha != null) c.globalAlpha = alpha;
     var cs = Math.cos(a), sn = Math.sin(a);
     c.transform(cs, sn, -sn, cs, x, y);
@@ -235,14 +242,16 @@
      Two halves round a pocket. `open` 0: the pocket faces the left; 1: it faces the right; the halves swing, the protein
      does not move. A carrier is never an open tube (that is a channel): the side the pocket does not face is SHUT, and
      halfway through the change both sides are shut, with the ion held inside. `glow` is the energy from respiration,
-     shown as light at the moment the shape changes. */
-  function carrier(c, x, y, u, open, glow) {
-    var hw = 3.05 * u, hh = 2.5 * u, gap = .86 * u, k = ease(open), gL = gap * clamp(1 - 2 * k), gR = gap * clamp(2 * k - 1);
+     shown as light at the moment the shape changes. o: { mid, gap }: half the pocket's height at its middle and at its open
+     end, in nanometres, where the ions are drawn larger than the membrane; site: the colour of the place in the pocket that holds its
+     one kind of ion, where several kinds of carrier stand in one picture. */
+  function carrier(c, x, y, u, open, glow, o) {
+    var hw = 3.05 * u, hh = 2.5 * u, gap = (o && o.gap || .86) * u, pm = (o && o.mid || .56) * u, pn = pm * .893, k = ease(open), gL = gap * clamp(1 - 2 * k), gR = gap * clamp(2 * k - 1);
     function half(sgn) {
       c.beginPath();
       c.moveTo(x - hw, y + sgn * gL);
-      c.bezierCurveTo(x - hw * .6, y + sgn * gL, x - hw * .22, y + sgn * (.5 * u), x, y + sgn * (.56 * u));
-      c.bezierCurveTo(x + hw * .22, y + sgn * (.5 * u), x + hw * .6, y + sgn * gR, x + hw, y + sgn * gR);
+      c.bezierCurveTo(x - hw * .6, y + sgn * gL, x - hw * .22, y + sgn * pn, x, y + sgn * pm);
+      c.bezierCurveTo(x + hw * .22, y + sgn * pn, x + hw * .6, y + sgn * gR, x + hw, y + sgn * gR);
       c.bezierCurveTo(x + hw * 1.08, y + sgn * (hh * .6), x + hw * .78, y + sgn * hh, x + hw * .38, y + sgn * hh);
       c.bezierCurveTo(x + hw * .12, y + sgn * (hh * 1.09), x - hw * .12, y + sgn * (hh * 1.09), x - hw * .38, y + sgn * hh);
       c.bezierCurveTo(x - hw * .78, y + sgn * hh, x - hw * 1.08, y + sgn * (hh * .6), x - hw, y + sgn * gL);
@@ -251,11 +260,11 @@
     /* the pocket holds solution, from the outside on the left to the cytoplasm on the right: without it the lipids of the membrane showed
        through, as if the ion crossed between them (29 Nov 2026) */
     c.beginPath(); c.moveTo(x - hw, y - gL);
-    c.bezierCurveTo(x - hw * .6, y - gL, x - hw * .22, y - .5 * u, x, y - .56 * u);
-    c.bezierCurveTo(x + hw * .22, y - .5 * u, x + hw * .6, y - gR, x + hw, y - gR);
+    c.bezierCurveTo(x - hw * .6, y - gL, x - hw * .22, y - pn, x, y - pm);
+    c.bezierCurveTo(x + hw * .22, y - pn, x + hw * .6, y - gR, x + hw, y - gR);
     c.lineTo(x + hw, y + gR);
-    c.bezierCurveTo(x + hw * .6, y + gR, x + hw * .22, y + .5 * u, x, y + .56 * u);
-    c.bezierCurveTo(x - hw * .22, y + .5 * u, x - hw * .6, y + gL, x - hw, y + gL); c.closePath();
+    c.bezierCurveTo(x + hw * .6, y + gR, x + hw * .22, y + pn, x, y + pm);
+    c.bezierCurveTo(x - hw * .22, y + pn, x - hw * .6, y + gL, x - hw, y + gL); c.closePath();
     var pg = c.createLinearGradient(x - hw, 0, x + hw, 0); pg.addColorStop(0, C.water0); pg.addColorStop(.5, C.water1); pg.addColorStop(1, C.cytoDark[0]);
     c.fillStyle = pg; c.fill();
     [-1, 1].forEach(function (s) {
@@ -271,6 +280,10 @@
         c.moveTo(bx - .6 * u, y + s * 2.2 * u); c.bezierCurveTo(bx + .5 * u, y + s * 1.9 * u, bx - .5 * u, y + s * 1.3 * u, bx + .5 * u, y + s * .9 * u); c.stroke();
       }
       c.restore();
+      if (o && o.site) {
+        c.save(); half(s); c.clip(); c.fillStyle = o.site; c.beginPath(); c.ellipse(x, y + s * (pm + .16 * u), 1.35 * u, .62 * u, 0, 0, TAU); c.fill(); c.restore();
+        half(s); c.strokeStyle = C.car[0]; c.lineWidth = .1 * u; c.stroke();
+      }
       /* the energy from respiration: light in the protein itself, never over the lipids beside it */
       if (glow > .01) {
         c.save(); half(s); c.clip(); c.globalCompositeOperation = 'lighter';

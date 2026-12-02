@@ -136,9 +136,11 @@
       var kl = Math.min(k, room / (measure(big, 18, 'head') + measure(small, 14, 'lb--hi') + 9));
       rows = [{ px: 18 * kl, parts: [{ t: big, px: 18 * kl }, { t: small, px: 14 * kl, small: true }] }];
     } else {
-      var pp = nar ? 12 : fit(small, 14 * k, 12.2, 'lb--hi'), sm = !small ? [] : measure(small, pp, 'lb--hi') <= room + 1 ? [small] : small.replace(', ', ',|').split('|');
-      /* on a phone a long title breaks after its place ("Outside the cell:") */
+      var pp = nar ? (/, /.test(small) ? 12 : fit(small, 12, 11, 'lb--hi')) : fit(small, 14 * k, 12.2, 'lb--hi'), sm = !small ? [] : measure(small, pp, 'lb--hi') <= room + 1 ? [small] : small.replace(', ', ',|').split('|');
+      /* on a phone a long title breaks after its place ("Outside the cell:"), or after its first word ("Higher" over "water
+         potential"), where its words would not fit their bar even at their smallest (1 Dec 2026: cut at both ends in a film) */
       var bigs = nar && measure(big, 13, 'head') > room ? big.replace(': ', ':|').split('|') : [big];
+      if (nar && bigs.length === 1 && measure(big, 11.5, 'head') > room + 6) bigs = big.replace(' ', '|').split('|');
       rows = bigs.map(function (t) { var pb = fit(t, nar ? 16 : 19 * k, nar ? 11.5 : 13, 'head'); return { px: pb, parts: [{ t: t, px: pb }] }; }).concat(sm.map(function (t) { return { px: pp, parts: [{ t: t, px: pp, small: true }] }; }));
     }
     return box(q, x0, y, w, h, u, rows);
@@ -204,8 +206,35 @@
       var gLab = document.createElementNS(NSV, 'g'); svg.appendChild(gLab);
       var lay = null, narrow = false, key = K.pinKey(S);
       var stage = attach(svg), scene = cfg.make();
-      /* the film runs in real seconds: the step bar's bands are the seconds each step lasts, then its names' reading time */
-      var TL = K.timeline(cfg.M, 1, null, title, function (m) { return scene.labels(m).map(function (q) { return q.text; }); }), clock = TL.clock;
+      /* a sentence card that only repeated a step is merged into it (Daniel, 27 and 28 Nov 2026: "you're not removing
+         information necessarily, you're just kind of merging everything within the animation button"; app.js `inFilm`).
+         spec.cards[i] = { html: [its sentences, marked], head? }: they stand where the step's own line marked 'card' (the
+         words the card said) stood, or first; the step's other lines stay, because they add to the card; with `head` the
+         step takes the card's heading. Without cards the film keeps every line of its own */
+      var steps = !spec.cards ? cfg.steps : cfg.steps.map(function (st, i) {
+        var c = spec.cards[i]; if (!c) return st;
+        var o = {}, k, mine = c.html.map(function (x) { return ['ig', x, 'html']; }), out = [], put = false;
+        for (k in st) o[k] = st[k];
+        (st.p || []).forEach(function (q) { if (q[2] === 'card') { if (!put) { out = out.concat(mine); put = true; } } else out.push(q); });
+        o.p = put ? out : mine.concat(out);
+        if (c.head) o.h = c.head;
+        return o;
+      });
+      /* the film runs in real seconds: the step bar's bands are the seconds each step lasts, then the reading time of its names, and
+         of its IGCSE lines, at 120 words a minute (memory animations-wait-for-the-reader: about 120 for pupils who read English as a
+         second language): Play all stays on a step until both can be read (Daniel, 2 Dec 2026). A single step still stops where its
+         motion stops and waits for Next step */
+      function words(x) { return String(x).replace(/<[^>]*>/g, ' ').replace(/\*\*/g, '').split(/\s+/).filter(Boolean).length; }
+      /* an IB, IB HL or beyond line counts too while the IB-and-beyond switch shows it (js/extras.js: html.no-extras hides them), at
+         240 words a minute: it is read by fewer pupils, and they read faster (an independent reader, 2 Dec 2026: with the switch on,
+         "the IB and BEYOND lines add no time") */
+      function readOf(st) {
+        if (!st) return 0;
+        if (!Array.isArray(st.p)) return .5 * words(st.p || '');
+        var extra = !document.documentElement.classList.contains('no-extras');
+        return st.p.reduce(function (a, q) { return a + (q[0] === 'ig' ? .5 * words(q[1]) : extra ? .25 * words(q[1]) : 0); }, 0);
+      }
+      var TL = K.timeline(cfg.M, 1, null, title, function (m) { return scene.labels(m).map(function (q) { return q.text; }); }, function (i) { return readOf(steps[i]); }), clock = TL.clock;
       var itemsAt = K.itemsOf(function () { return lay; }, function (tt) { return scene.labels(clock(tt)); }, true), memo = {};
       var exact = false, raf = null, tsLast = null, sp, clockWas = -1;
 
@@ -235,20 +264,6 @@
         tsLast = ts;
         raf = requestAnimationFrame(amble);
       }
-      /* a sentence card that only repeated a step is merged into it (Daniel, 27 and 28 Nov 2026: "you're not removing
-         information necessarily, you're just kind of merging everything within the animation button"; app.js `inFilm`).
-         spec.cards[i] = { html: [its sentences, marked], head? }: they stand where the step's own line marked 'card' (the
-         words the card said) stood, or first; the step's other lines stay, because they add to the card; with `head` the
-         step takes the card's heading. Without cards the film keeps every line of its own */
-      var steps = !spec.cards ? cfg.steps : cfg.steps.map(function (st, i) {
-        var c = spec.cards[i]; if (!c) return st;
-        var o = {}, k, mine = c.html.map(function (x) { return ['ig', x, 'html']; }), out = [], put = false;
-        for (k in st) o[k] = st[k];
-        (st.p || []).forEach(function (q) { if (q[2] === 'card') { if (!put) { out = out.concat(mine); put = true; } } else out.push(q); });
-        o.p = put ? out : mine.concat(out);
-        if (c.head) o.h = c.head;
-        return o;
-      });
       sp = L.stepper({ steps: K.readerSteps(steps, TL.R), end: TL.end, render: draw, flow: TL.flow, stills: K.stillsOf(steps, TL) });
       var box = K.mount(S, sp, 'mf', cfg.key ? [{ key: cfg.key }].concat(cfg.notes || []) : (cfg.notes || []), function (Dw, nar, room) {
         narrow = nar;

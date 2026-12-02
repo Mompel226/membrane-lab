@@ -3,8 +3,9 @@
 
    frameOf   fits a model window into the svg with a margin each side for the names, at a readable size
    fitType   the font and the margins, so names stay about 13 px on any screen
-   timeline  each step lasts its motion (1.6 times faster than written), then the reading of its new names: the step
-             bar's bands are those times; a single step stops at its motion's end, Play all runs straight through
+   timeline  each step lasts its motion (1.6 times faster than written), then the reading of its new names (and, where the
+             animation asks, of its words): the step bar's bands are those times; a single step stops at its motion's end, Play all
+             runs straight through
    drawLabels  the names in both margins on ruled level lines (CircLearn.labels), each ending ON its part
    shell / mount  the widget's head, step bar, drawing and step list; on a wide screen the drawing stands in the
              picture's column and the steps stay beside it (memory animations-beside-their-buttons)
@@ -40,10 +41,13 @@
      band full, and waits there for the reader, as long as they like (memory animations-wait-for-the-reader; 8 Nov 2026:
      "It should be completely to the end … and then I press next step"); Play all goes straight on, through the names'
      reading time (Daniel, 7 Nov 2026: "consider how many labels you're putting … rather than the person having to pause").
-     namesAt(m): the names drawn at model time m (none: a short beat of .35 s, so the eye sees the step change). */
+     namesAt(m): the names drawn at model time m (none: a short beat of .35 s, so the eye sees the step change).
+     readAt(i), where an animation gives it: the seconds its step i's words need. Play all then stays on the step until they can be
+     read, counted from the step's start, because the words appear with the step (Daniel, 2 Dec 2026, of the Membrane Lab: "for
+     diffusion step by step, it goes too fast, and there's a lot to read"); the particles go on moving while it waits. */
   var PACE = 1.6;
   function paceOf(P, i) { return P == null ? PACE : typeof P === 'number' ? P : (P[i] || PACE); }
-  function timeline(M, P, MOTION, title, namesAt) {
+  function timeline(M, P, MOTION, title, namesAt, readAt) {
     var n = M.length - 1, ME = MOTION && title ? MOTION[title] : null, R = [0], mrun = [], run = [], wait = [], was = [], seen = [];
     /* where step i holds, in the model: the end of its motion (just before the next step's start, which is the next
        step's first frame) */
@@ -52,7 +56,8 @@
       var d = M[i + 1] - M[i];
       mrun.push(ME && ME[i] != null ? Math.min(d, ME[i] + .15) : d); run.push(mrun[i] / paceOf(P, i));
       var now = namesAt ? namesAt(stopAt(i)).map(function (x) { return String(x).replace(/\s+/g, ' ').trim(); }).filter(Boolean) : [];
-      wait.push(namesAt ? namesWait(now, was) + .1 : .35); seen.push(now); was = now;
+      var nw = namesAt ? namesWait(now, was) + .1 : .35;
+      wait.push(readAt ? Math.max(nw, readAt(i) - run[i]) : nw); seen.push(now); was = now;
       R.push(R[i] + run[i] + wait[i]);
     }
     /* Play all's clock: straight through (the reading of the names is part of each step) */
@@ -199,6 +204,8 @@
     co2: '<circle fill="#FF7468" cx="8.6" cy="7" r="3.6"/><circle fill="#FF7468" cx="19.4" cy="7" r="3.6"/><circle fill="#8D99B1" cx="14" cy="7" r="3.5"/>',
     nitrate: '<circle fill="#FF7468" cx="14" cy="3.3" r="2.9"/><circle fill="#FF7468" cx="9.8" cy="9.8" r="2.9"/><circle fill="#FF7468" cx="18.2" cy="9.8" r="2.9"/><circle fill="#6FA5FF" cx="14" cy="7.3" r="2.6"/>',
     mg: '<circle fill="#7EDB6B" cx="14" cy="7" r="3.6"/>',
+    potassium: '<circle fill="#B98AF2" cx="14" cy="7" r="4.4"/><circle fill="#E9D8FF" cx="12.7" cy="5.6" r="1.3"/>',
+    phosphate: '<circle fill="#FF7468" cx="14" cy="2.9" r="2.7"/><circle fill="#FF7468" cx="18.1" cy="7" r="2.7"/><circle fill="#FF7468" cx="14" cy="11.1" r="2.7"/><circle fill="#FF7468" cx="9.9" cy="7" r="2.7"/><circle fill="#FFA63D" cx="14" cy="7" r="2.6"/>',
     ion: '<circle fill="#7EDB6B" cx="14" cy="7" r="3.6"/>',
     lipid: '<circle fill="#E9B66D" cx="6" cy="7" r="4.2"/><path stroke="#F7E7C4" stroke-width="1.4" fill="none" d="M9.5 5.3C14 4 18 6.6 25 5.4M9.5 8.7C14 10.2 18 7.6 25 9.3"/>',
     carrier: '<path fill="#37D3B0" d="M4 7C4 3.2 9 1.5 14 1.5S24 3.2 24 7c-3.5-.9-6.5-1.1-10-1.1S7.5 6.1 4 7z"/><path fill="#22A98D" d="M4 7c0 3.8 5 5.5 10 5.5S24 10.8 24 7c-3.5.9-6.5 1.1-10 1.1S7.5 7.9 4 7z"/>',
@@ -216,6 +223,9 @@
     /* a force drawn as a bar with a flat end, so that it is never read as a movement */
     pressbar: '<path fill="none" stroke="#FFFFFF" stroke-width="2.6" d="M4 7h16M20 2.4v9.2"/>',
     press: '<path fill="#B7193F" stroke="#FFFFFF" stroke-width=".7" d="M2 5.7h14V2.3L26 7l-10 4.7V8.3H2z"/>',
+    /* the four kinds of mineral ion together */
+    ions4: '<circle fill="#FF7468" cx="4.6" cy="5.2" r="2.2"/><circle fill="#FF7468" cx="3.1" cy="8.4" r="2.2"/><circle fill="#FF7468" cx="6.6" cy="8.4" r="2.2"/><circle fill="#6FA5FF" cx="4.7" cy="7.2" r="1.9"/><circle fill="#7EDB6B" cx="11" cy="7" r="2.3"/><circle fill="#B98AF2" cx="16.6" cy="7" r="2.6"/><circle fill="#FF7468" cx="23.6" cy="4.6" r="2"/><circle fill="#FF7468" cx="23.6" cy="9.4" r="2"/><circle fill="#FF7468" cx="21.2" cy="7" r="2"/><circle fill="#FF7468" cx="26" cy="7" r="2"/><circle fill="#FFA63D" cx="23.6" cy="7" r="1.9"/>',
+    against: '<path fill="#7BE7CF" stroke="#0E1D2E" stroke-width=".8" d="M2 5h15V1.6L26 7l-9 5.4V9H2z"/>',
     net: '<path fill="#FFF3C4" stroke="#0E1D2E" stroke-width=".8" d="M2 5h15V1.6L26 7l-9 5.4V9H2z"/>',
     ways: '<path fill="#FFFFFF" d="M3 3h17V.8L26 4l-6 3.2V5H3z"/><path fill="#FFFFFF" d="M25 10.4H9v1.8L3 9.5l6-2.7v1.8h16z"/>'
   };

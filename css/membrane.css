@@ -388,6 +388,10 @@ p,li,dd,figcaption{text-wrap:pretty}
 .memv__btn[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-tint);color:var(--accent)}
 .memv__btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .memv__btn[disabled]{opacity:.5;cursor:default}
+/* the next picture to look at, where two pictures tell one story (the root hair cell: the ions, then the water): a quiet ring, until it is pressed */
+.memv__btn.is-next{animation:memv-next 1.7s ease-out infinite}
+@keyframes memv-next{0%{outline:3px solid var(--accent);outline-offset:0}70%,100%{outline:3px solid transparent;outline-offset:7px}}
+@media (prefers-reduced-motion:reduce){.memv__btn.is-next{animation:none}}
 .memv__fig{flex:none;min-height:0;margin:0;display:flex;width:100%}
 .memv__read{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
 /* a sample of each particle in an animation's key, on the dark ground of the pictures */

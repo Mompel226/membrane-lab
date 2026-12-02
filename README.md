@@ -31,7 +31,7 @@ the answer.
 | 🧭 **11 stations** | diffusion · through the cell membrane · the rate of diffusion · water, the solvent · osmosis · osmosis in dialysis tubing · plant cells in solutions · water and organisms · active transport · root hairs and ions · the three compared |
 | ✍️ **99 questions** | fill the gaps · multiple choice · put in order · match up · sort into groups · tick a grid · drag the words · press the part on a photograph |
 | ⚛️ **Particles that keep moving** | every particle moves at random, for ever, in both directions. A net movement is what is left when the crossings each way are counted, and the counters show it |
-| 🎬 **Step by step** | diffusion, from a whole cell down to its membrane, osmosis, a plant cell gaining and losing water, and a protein carrier using energy from respiration |
+| 🎬 **Step by step** | diffusion, from a whole cell down to its membrane, osmosis, a plant cell gaining and losing water, a protein carrier using energy from respiration, and a root hair cell: mineral ions enter by active transport, so water enters by osmosis |
 | ⚖️ **One factor at a time** | two boxes that differ in temperature, concentration gradient, surface area or distance: watch which one moves more particles across |
 | 🧅 **Real cells** | photographs of red onion cells in a dilute and in a concentrated solution, with the vacuole, cell wall and cell membrane named on them |
 | 📖 **A shared glossary** | one wording per term, the same in every lab; press 한국어, 中文 or 日本語 to see each word's name in Korean, Chinese or Japanese, and 🔊 to hear the hard words |
@@ -57,7 +57,8 @@ the [Plants Lab](https://nlcsbiology.com/plants-lab/).
 **Pictures that tell the truth.** The particles are not told where to go. Each one moves at random, and a wall, a
 divider or a membrane lets it cross or not; the numbers on the screen are real counts of the crossings each way. The
 particles are solid: each moves in a straight line until it hits another particle or a wall. Water crosses a cell membrane
-mostly through channel proteins, and a protein carrier is never open at both ends. A large title over each side says
+mostly through channel proteins, and a protein carrier is never open at both ends. In the root hair cell's picture four kinds of
+mineral ion enter, each only through the carrier of its own colour; then the water, and the counters show that more enters than leaves. A large title over each side says
 which has the higher concentration (red) or water potential and which the lower (blue), and a graph under the diffusion boxes
 shows the concentration gradient as a slope that becomes flat. Every mitochondrion is the same drawing: its inner membrane is
 one line, folded inwards. With so

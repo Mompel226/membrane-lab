@@ -9,7 +9,7 @@
    tubing    A tied bag of dialysis tubing in a beaker, with a close-up of its wall
    twocells  A plant cell and an animal cell in the same liquid
    carrierv  A protein carrier at work, with respiration on or off
-   roothair  A root hair at the soil: ions, water and oxygen
+   roothair  The edge of a root hair cell: the mineral ions, then the water, and waterlogged soil (js/mem-root.js)
    compare   One membrane, three processes
    Every picture runs while it is on the screen, keeps its state when a card opens or shuts, and with Reduce motion shows
    the same state as a still (memory animations-wait-for-the-reader).
@@ -1189,175 +1189,73 @@
     };
   });
 
-  /* ======================================================================= Root hairs and ions */
+  /* ======================================================================= Root hairs and ions
+     Two things at one membrane, one press each (Daniel, 1 Dec 2026: "it's okay to show first that mineral ions are moved into the
+     cell, not just nitrate ... and then that's what is actually causing osmosis"): the mineral ions by active transport, then the
+     water by osmosis. Both go on all the time; each button shows one of them clearly. The scene is js/mem-root.js. */
   Views.add('roothair', function (spec, ctx) {
-    var W = 560, H = 330, mode = 'air', wetK = 0, t = 0, foc = null, r = Sim.rng(5), ions = [], dissolved = [];
-    var GRAINS = [[38, 44, 34, 28, .4], [130, 22, 38, 25, 1.2], [216, 58, 32, 27, 2.1], [44, 168, 37, 30, 1.7], [140, 124, 26, 22, .6], [216, 186, 36, 29, 2.8], [60, 288, 42, 30, 1.1], [168, 272, 38, 28, 2.3], [262, 298, 28, 24, 1.9]];
-    /* soil water covers every grain and fills the narrow gaps, so the ions are in the WATER; the air spaces are the wide gaps,
-       and the oxygen of the air is in them. When the soil is waterlogged, water fills them. [x, y, r, shape] */
-    var AIR = [[97, 84, 28, 1], [188, 116, 25, 2.2], [102, 226, 30, 3.4], [216, 244, 24, 4.6]];
-    function clear(x, y) {
-      return GRAINS.every(function (g) { var dx = (x - g[0]) / (g[2] + 7), dy = (y - g[1]) / (g[3] + 7); return dx * dx + dy * dy > 1.25; }) &&
-             AIR.every(function (b) { var dx = x - b[0], dy = y - b[1], q = b[2] * 1.2 + 8; return dx * dx + dy * dy > q * q; });
-    }
-    for (var tries = 0; ions.length < 14 && tries < 3000; tries++) {
-      var ix0 = 8 + r() * 254, iy0 = 8 + r() * 314;
-      if (clear(ix0, iy0)) ions.push({ x: ix0, y: iy0, a: r() * 6, ph: r() * 6, sp: .5 + r() });
-    }
-    /* inside the cell the nitrate ions are MORE concentrated than in the soil water (about twice as many in the same area):
-       that is why the cell needs active transport (an independent review, 25 Nov 2026: the cell held fewer than the soil) */
-    var inside = [], MITO = [[444, 84], [490, 258]];          /* the mitochondria, clear of the vacuole */
-    function inCyto(x, y) {
-      var inVac = x > 386 && y > 108 && y < 224;
-      return x > 352 && x < W - 10 && y > 10 && y < H - 10 && !inVac && MITO.every(function (m) { return Math.hypot(x - m[0], y - m[1]) >= 54; });
-    }
-    for (var t3 = 0; inside.length < 24 && t3 < 4000; t3++) {
-      var jx = 352 + r() * 200, jy = 10 + r() * 310;
-      if (inCyto(jx, jy) && inside.every(function (q) { return Math.hypot(q.x - jx, q.y - jy) > 22; })) inside.push({ x: jx, y: jy, a: r() * 6, ph: r() * 6, sp: .5 + r() });
-    }
-    /* a little oxygen stays dissolved in the water */
-    for (var t2 = 0; dissolved.length < 3 && t2 < 900; t2++) {
-      var ox = 12 + r() * 246, oy = 12 + r() * 306;
-      if (clear(ox, oy) && ions.every(function (q) { return Math.abs(q.x - ox) + Math.abs(q.y - oy) > 26; })) dissolved.push({ x: ox, y: oy, ph: r() * 6 });
-    }
-    function rimAt(b, th) { return 1 + .13 * Math.sin(th * 3 + b[3]) + .08 * Math.sin(th * 5 + b[3] * 2); }
-    /* the oxygen in each air space: straight lines at one speed, turning at the side of the space and off each other */
-    var GAS = AIR.map(function (b) { return [0, 1, 2].map(function (o) { var a = o * 2.1 + b[3]; return { x: b[2] * .42 * Math.cos(a), y: b[2] * .36 * Math.sin(a), vx: 24 * Math.cos(a * 1.7 + 1), vy: 24 * Math.sin(a * 1.7 + 1) }; }); });
-    /* how far inside its air space a place is: from the side of the space, and from a grain that covers part of it */
-    function within(b, x, y) {
-      var m = b[2] * rimAt(b, Math.atan2(y / .88, x)) - Math.sqrt(x * x + y * y / .7744);
-      GRAINS.forEach(function (g) { var dx = (b[0] + x - g[0]) / g[2], dy = (b[1] + y - g[1]) / g[3]; m = Math.min(m, (Math.sqrt(dx * dx + dy * dy) - 1) * g[3]); });
-      return m;
-    }
-    function off(q, nx, ny) { var d = q.vx * nx + q.vy * ny; if (d < 0) { q.vx -= 2 * d * nx; q.vy -= 2 * d * ny; } }
-    function gasStep(dt) {
-      AIR.forEach(function (b, n) {
-        GAS[n].forEach(function (q, i) {
-          q.x += q.vx * dt; q.y += q.vy * dt;
-          if (within(b, q.x, q.y) < 8) {
-            var gx = within(b, q.x + .5, q.y) - within(b, q.x - .5, q.y), gy = within(b, q.x, q.y + .5) - within(b, q.x, q.y - .5), g = Math.sqrt(gx * gx + gy * gy);
-            off(q, gx / g, gy / g);
-          }
-          for (var j = 0; j < i; j++) {
-            var o = GAS[n][j], dx = q.x - o.x, dy = q.y - o.y, d = Math.sqrt(dx * dx + dy * dy);
-            if (d < 11 && d > 0) { off(q, dx / d, dy / d); off(o, -dx / d, -dy / d); }
-          }
-        });
-      });
-    }
-    function pocket(c, b, k) {
-      var pts = [];
-      for (var i = 0; i < 18; i++) {
-        var th = i / 18 * TAU, f = rimAt(b, th);
-        pts.push([b[0] + b[2] * k * f * Math.cos(th), b[1] + b[2] * k * .88 * f * Math.sin(th)]);
-      }
-      D.polyPath(c, pts); c.fillStyle = '#12222F'; c.fill(); c.strokeStyle = 'rgba(205,232,250,.8)'; c.lineWidth = 1.3; c.stroke();
-    }
-    var GATES = [62, 132, 202, 272], WATER = [97, 167, 237], W0 = 274, W1 = 286, MC = 313, IN = 340;   /* the wall 274–286, then the membrane, 286–340, which holds the carriers and the water channels */
+    var Root = global.MemRoot, W = Root.W, H = Root.H, mode = 'ions', k = 0, t = 0, foc = null, netA = 0, base = { ab: 0, ba: 0 }, seen = 0;
+    var R = Root.make({ seed: 8, inside: [6, 6], soil: 1, water: [46, 24] });
+    function crossed() { var x = R.sim.crossed('water'); return [x.ab - base.ab, x.ba - base.ba]; }
+    function towards(v, aim, step) { return aim > v ? Math.min(aim, v + step) : Math.max(aim, v - step); }
     var scene = {
       W: W, H: H,
       tick: function (dt) {
-        t += dt; gasStep(Math.min(dt, .04));
-        var aim = mode === 'wet' ? 1 : 0; wetK = aim > wetK ? Math.min(aim, wetK + dt / 1.4) : Math.max(aim, wetK - dt / 1.4);
+        t += dt;
+        k = towards(k, mode === 'water' ? 1 : 0, dt / .9); R.st.wet = towards(R.st.wet, mode === 'wet' ? 1 : 0, dt / 1.4); R.st.water = k > .02 || mode === 'water';
+        stepN(R.sim, dt);
+        var x = crossed(); netA = towards(netA, mode === 'water' && x[0] - x[1] >= 3 ? 1 : 0, dt / .8);
+        /* the ions first; once they have been watched for a while, the second button asks to be pressed, until it has been */
+        if (seen >= 0 && mode === 'ions' && foc !== 'hair') { seen += dt; V.button('water').classList.toggle('is-next', seen > 8 && document.documentElement.getAttribute('data-lab-tab') !== 'do'); }
       },
       draw: function (c) {
-        var wet = mode === 'wet', rate = wet ? .22 : 1;
         /* the card about the root hair shows the whole cell in the soil, as the film of station 2 does, so its shape is seen */
         if (foc === 'hair') { D.frame(c, 0, 0, W, H, 16, function () { D.ground(c, 0, 0, W, H, '#20303A', '#16222C'); MF.soil(c); MF.rootHairCell(c); }); return; }
-        D.frame(c, 0, 0, W, H, 16, function () {
-          /* the soil: water, the air spaces in it, and the grains */
-          D.ground(c, 0, 0, W, H, C.dilute[0], C.dilute[1]);
-          c.save(); c.beginPath(); c.rect(0, 0, W0, H); c.clip();
-          if (wetK < 1) AIR.forEach(function (b) { pocket(c, b, 1 - wetK); });
-          GRAINS.forEach(function (q, gi) { MF.grain(c, q[0], q[1], q[2], q[3], q[4], (gi * .37) % 1); });
-          /* oxygen molecules in the air spaces */
-          if (wetK < .85) AIR.forEach(function (b, bi) {
-            GAS[bi].forEach(function (q, o) { D.mol(c, 'oxygen', b[0] + q.x * (1 - wetK), b[1] + q.y * (1 - wetK), t * .4 + o + bi, 20); });
-          });
-          /* in waterlogged soil only a little oxygen is left, dissolved in the water */
-          if (wetK > .5) dissolved.forEach(function (q) { D.mol(c, 'oxygen', q.x + 4 * Math.sin(t * .5 + q.ph), q.y + 4 * Math.cos(t * .4 + q.ph), t * .4 + q.ph, 20); });
-          ions.forEach(function (q) {
-            var x = q.x + 4 * Math.sin(t * q.sp * .6 + q.ph), y = q.y + 4 * Math.cos(t * q.sp * .5 + q.a);
-            D.mol(c, 'nitrate', x, y, t * .4 + q.a, 20);
-          });
-          c.restore();
-          /* the cell: wall, membrane, cytoplasm, with mitochondria */
-          D.wallBand(c, W0, W1, 0, H);
-          var cg = c.createLinearGradient(W1, 0, W, 0); cg.addColorStop(0, C.cyto0); cg.addColorStop(1, C.cyto1);
-          c.fillStyle = cg; c.fillRect(W1, 0, W - W1, H);
-          c.fillStyle = '#6E6450'; c.fillRect(W1, 0, IN - W1, H);
-          D.bilayer(c, MC, 0, H, 8.8);
-          c.save(); if (wet) c.globalAlpha = .55;
-          D.mito(c, MITO[0][0], MITO[0][1], 40, .3, wet ? 0 : .45 + .3 * Math.sin(t * 2));
-          D.mito(c, MITO[1][0], MITO[1][1], 40, -.14, wet ? 0 : .4 + .3 * Math.sin(t * 2 + 1));
-          c.restore();
-          /* the edge of the vacuole, at the right */
-          c.fillStyle = C.sap0; D.rr(c, 396, 118, 220, 96, 34); c.fill(); c.strokeStyle = 'rgba(120,48,92,.75)'; c.lineWidth = 1; c.stroke();
-          /* the nitrate ions already in the cytoplasm */
-          inside.forEach(function (q) { D.mol(c, 'nitrate', q.x + 4 * Math.sin(t * q.sp * .6 + q.ph), q.y + 4 * Math.cos(t * q.sp * .5 + q.a), t * .4 + q.a, 20); });
-          /* channel proteins: water crosses both ways, and more of it enters, so the net movement is into the cell */
-          WATER.forEach(function (y) { D.channel(c, MC, y, 8.8, { hh: 1.3, mouth: .92, pore: .5 }); });
-          WATER.forEach(function (y, n) {
-            var T = t * .36 + n * .37, p = T % 1, dir = [1, 1, -1][Math.floor(T) % 3], x = dir > 0 ? lerp(W0 - 14, IN + 34, p) : lerp(IN + 34, W0 - 14, p);
-            c.globalAlpha = Math.min(1, Math.min(p * 6, (1 - p) * 6));
-            D.mol(c, 'water', x, y, t + n, 20);
-            c.globalAlpha = 1;
-          });
-          /* protein carriers in the membrane: each ion is in the pocket before the carrier turns, and leaves after it */
-          GATES.forEach(function (gy, n) {
-            var p = ((t * rate * .42 + n * .27) % 1);
-            c.save(); c.translate(MC, gy);
-            D.carrier(c, 0, 0, 8.8, ease(seg(p, .3, .5)) * (1 - ease(seg(p, .74, .95))), 0);
-            c.restore();
-            var ix = p < .28 ? lerp(W0 - 12, MC, ease(seg(p, 0, .28))) : p < .52 ? MC : lerp(MC, IN + 40, ease(seg(p, .52, .72)));
-            c.globalAlpha = Math.min(1, Math.min(p / .05, (1 - p) / .05));
-            D.mol(c, 'nitrate', ix, gy, t + n, 20);
-            c.globalAlpha = 1;
-          });
-        });
+        R.draw(c, t, { water: k, gas: 1, glow: 1, energy: 1, rings: k, arrows: [1 - k, netA], thin: R.st.wet });
       },
       labels: function () {
         if (foc === 'hair') return [{ id: 'film', text: 'soil water', x: 130, y: 156, side: 'T' }, { id: 'hair', text: 'root hair', x: 240, y: 162, side: 'T' },
           { id: 'cell', text: 'root hair cell', x: 448, y: 96, side: 'T' }, { id: 'air', text: 'air space', x: 34, y: 262, side: 'B' },
           { id: 'nuc', text: 'nucleus', x: 368, y: 214, side: 'B' }, { id: 'vac', text: 'vacuole', x: 470, y: 200, side: 'B' }];
-        var it = [title('lo', 'lo', 'Lower concentration', 'of nitrate ions, in the soil water', 0, 272), title('hi', 'hi', 'Higher concentration', 'of nitrate ions, in the cell', 288, W),
-                  { id: 'car', text: 'protein carrier', x: MC, y: GATES[0] - 16, side: 'T' },
-                  { id: 'mi', text: 'mitochondrion', x: 452, y: 72, side: 'T' },
-                  { id: 'ion', text: 'soil water', x: 116, y: 322, side: 'B' },
-                  { id: 'wall', text: 'cell wall', x: 280, y: 322, side: 'B' },
-                  { id: 'mem', text: 'cell membrane', x: MC + 18, y: 322, side: 'B' },
-                  { id: 'vac', text: 'vacuole', x: 545, y: 160, side: 'T' }, { id: 'cyt', text: 'cytoplasm', x: 470, y: 304, side: 'B' }];
-        it.push(mode === 'air' ? { id: 'air', text: 'air space', x: 97, y: 78, side: 'T' } : { id: 'air', text: 'water fills the air spaces', x: 97, y: 78, side: 'T' });
-        return it;
+        return Root.names({ wet: mode === 'wet', gas: true }).concat(Root.sides(mode));
       },
       read: function (pill) {
-        var wet = mode === 'wet';
-        pill('o', wet ? 'very little' : 'plenty', wet ? 'bad' : 'ok');
-        pill('r', wet ? 'much slower' : 'fast', wet ? 'bad' : 'ok');
-        pill('i', wet ? 'few ions' : 'many ions', wet ? 'bad' : 'ok');
+        var wet = mode === 'wet', x = crossed();
+        if (mode === 'water') {
+          pill('o', String(x[0]), 'ok', 'Water into the cell:'); pill('r', String(x[1]), 'ok', 'Out of the cell:');
+          pill('i', x[0] + x[1] < 8 ? 'counting' : x[0] > x[1] ? (x[0] - x[1]) + ' into the cell' : 'about zero so far', 'warn', 'Net movement:');
+          return;
+        }
+        pill('o', wet ? 'very little' : 'plenty', wet ? 'bad' : 'ok', 'Oxygen in the soil:');
+        pill('r', wet ? 'much slower' : 'fast', wet ? 'bad' : 'ok', 'Respiration:');
+        pill('i', wet ? 'few ions' : 'many ions', wet ? 'bad' : 'ok', 'Ions absorbed:');
       }
     };
+    function words(list) { return list.map(function (q) { return q[1]; }); }
+    var OX = ['oxygen', 'oxygen molecule'], MOVE = ['against', 'active transport of ions'], NETW = ['net', 'net movement of water'];
+    var SETS = { ions: words(Root.KINDS.concat([Root.ENERGY, MOVE])), water: words([Root.ALL].concat(Root.WATER, [Root.ENERGY, NETW])), wet: words([Root.ALL, OX, Root.ENERGY, MOVE]) };
     var V = MV({
-      scene: scene, lines: [1, 1], sides: 'over', aria: 'The edge of a root hair cell in the soil. Nitrate ions are dissolved in the soil water and protein carriers move them into the cell. Water enters by osmosis through channel proteins, and mitochondria release energy using oxygen from the air spaces.',
-      barLabel: 'The soil', buttons: [['air', 'Soil with air spaces'], ['wet', 'Waterlogged soil']],
+      scene: scene, lines: [1, 1], sides: 'over', aria: 'The edge of a root hair cell in the soil. Protein carriers move nitrate, magnesium, potassium and phosphate ions from the soil water into the cell, using energy that mitochondria release. Water crosses the cell membrane through channel proteins in both directions, and more enters the cell than leaves it.',
+      barLabel: 'What to show', buttons: [['ions', '1 · Mineral ions enter'], ['water', '2 · Water enters'], ['wet', 'Waterlogged soil']],
       read: [['o', 'Oxygen in the soil:'], ['r', 'Respiration:'], ['i', 'Ions absorbed:']],
-      key: { all: [['nitrate', 'nitrate ion'], ['water', 'water molecule'], ['oxygen', 'oxygen molecule'], ['channel', 'channel protein for water']],
-             sets: [['nitrate ion', 'water molecule', 'oxygen molecule', 'channel protein for water']],
-             now: function () { return foc === 'hair' ? [] : ['nitrate ion', 'water molecule', 'oxygen molecule', 'channel protein for water']; } },
-      onButton: function (id) { mode = id; settle(); V.press(id); V.names(); V.paint(); if (id === 'wet') ctx.pick('oxygen', { stay: true }); }
+      key: { all: Root.KINDS.concat([Root.ALL, OX], Root.WATER, [Root.ENERGY, MOVE, NETW]), sets: [SETS.ions, SETS.water, SETS.wet],
+             now: function () { return foc === 'hair' ? [] : mode === 'water' && netA < .02 ? SETS.water.slice(0, -1) : SETS[mode]; } },
+      onButton: function (id) { set(id); if (id === 'wet') ctx.pick('oxygen', { stay: true }); }
     });
-    /* with Reduce motion nothing moves, so the state shows at once */
-    function settle() { if (V.isStill()) wetK = mode === 'wet' ? 1 : 0; }
-    var EDGE = ['The edge of a root hair cell: soil, cell wall and cell membrane', 'Drawn for this lab. The ions, carriers and mitochondria are drawn much larger than they really are beside the cell, and the cell wall much thinner.'],
-        WHOLE = ['A root hair cell in the soil: the root hair gives a large surface area', 'Drawn for this lab.'];
+    var SAY = { ions: 'Active transport: protein carriers move mineral ions into the cell', water: 'Osmosis: the ions lower the water potential in the cell, so water enters', wet: 'Waterlogged soil: water fills the air spaces', hair: 'A root hair cell in the soil: the root hair gives a large surface area' };
+    var EDGE = 'Drawn for this lab. Only some of the ions, water molecules and proteins are drawn. They and the mitochondria are drawn much larger than they really are beside the cell, and the cell wall much thinner. The real difference in the number of water molecules is far smaller.';
+    function set(m) {
+      if (m === 'water') { var x = R.sim.crossed('water'); base = { ab: x.ab, ba: x.ba }; netA = 0; seen = -1; V.button('water').classList.remove('is-next'); }
+      mode = m;
+      /* with Reduce motion nothing moves, so the press shows at once what the moving picture reaches */
+      if (V.isStill()) { k = m === 'water' ? 1 : 0; R.st.wet = m === 'wet' ? 1 : 0; R.st.water = m === 'water'; for (var n = 0; n < 60 * 10; n++) R.sim.step(); var y = crossed(); netA = m === 'water' && y[0] > y[1] ? 1 : 0; }
+      api.say = SAY[foc === 'hair' ? 'hair' : m]; api.credit = foc === 'hair' ? 'Drawn for this lab.' : EDGE;
+      if (ctx.caption) ctx.caption(); V.press(m); V.names(); V.paint();
+    }
     var api = {
-      el: V.el, start: function () { V.start(); V.press(mode); V.names(); }, stop: V.stop,
-      say: EDGE[0], credit: EDGE[1],
-      focus: function (part) {
-        foc = part || null; if (part === 'oxygen') { mode = 'wet'; V.press('wet'); } else { mode = 'air'; V.press('air'); } settle();
-        var cap = foc === 'hair' ? WHOLE : EDGE; api.say = cap[0]; api.credit = cap[1]; if (ctx.caption) ctx.caption();
-        V.names(); V.paint();
-      }
+      el: V.el, start: function () { V.start(); set(mode); }, stop: V.stop,
+      say: SAY.ions, credit: EDGE,
+      focus: function (part) { foc = part || null; set(part === 'oxygen' ? 'wet' : part === 'water' ? 'water' : 'ions'); }
     };
     return api;
   });
