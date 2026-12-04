@@ -138,16 +138,41 @@
      (Daniel, 25 Nov 2026: "It should be color-coded, higher and lower. Higher maybe being red and lower being blue") ---------- */
   var HEAT = [[76, 157, 255], [150, 156, 170], [255, 92, 77]];
   function heat(k, a) {
-    /* within a tenth of half way it is the grey of "equal": a few particles more here or there are not a gradient */
-    var d = k - .5; k = .5 + (d < 0 ? -1 : 1) * Math.max(0, Math.abs(d) - .1) / .8;
+    /* the grey of "equal" is worked out with the profile (heatKs): a few particles more here or there are not a gradient */
     k = clamp(k);
     var j = k < .5 ? 0 : 1, f = k < .5 ? k * 2 : k * 2 - 1, p = HEAT[j], q = HEAT[j + 1];
     return 'rgba(' + Math.round(lerp(p[0], q[0], f)) + ',' + Math.round(lerp(p[1], q[1], f)) + ',' + Math.round(lerp(p[2], q[2], f)) + ',' + (a == null ? 1 : a) + ')';
   }
+  /* each place of a profile as a colour, against the mean of the whole profile: a place that holds more than the mean is red
+     for as long as it does, one that holds less is blue (the titles say the same), and the largest difference is the full colour.
+     The colour comes in as the curve stops being flat (a difference from top to bottom of .35, then fully at .55), so the ups and
+     downs of a few particles at equilibrium stay the grey of "equal". While a wall stands, each side is one colour: a closed
+     box is well mixed, so it has one concentration, which its title names; as a lifting wall opens, the colours pass from the
+     two sides to the one box with the curve (P.wall). Before 2 Dec 2026 the colour was the value itself, so the left box of the
+     diffusion film, still the higher, was grey-pink at two thirds of its first concentration, and blue-grey near its wall */
+  function heatKs(P) {
+    var v = P.values, n = v.length, m = 0, s = 0, mx = -1e9, mn = 1e9, i, out = [], wl = P.split != null ? (P.wall == null ? 1 : P.wall) : 0;
+    for (i = 0; i < n; i++) { m += v[i] / n; mx = Math.max(mx, v[i]); mn = Math.min(mn, v[i]); }
+    for (i = 0; i < n; i++) s = Math.max(s, Math.abs(v[i] - m));
+    var on = clamp((mx - mn - .35) / .2), sum = [0, 0], cnt = [0, 0], dLR = 0, onW = 0;
+    if (wl > 0) {
+      for (i = 0; i < n; i++) { var r = P.xs[i] < P.split ? 0 : 1; sum[r] += v[i]; cnt[r]++; }
+      dLR = (cnt[0] ? sum[0] / cnt[0] : 0) - (cnt[1] ? sum[1] / cnt[1] : 0); onW = clamp((Math.abs(dLR) - .15) / .2);
+    }
+    for (i = 0; i < n; i++) {
+      /* a place 40 % as far from the mean as the furthest, or further, has the full colour, so the side that is still the
+         higher reads red even where a few particles fewer are at that moment (2 Dec 2026: just after the lift, the station's
+         left wall was grey-pink); only the middle of the slope, near the mean, passes through grey */
+      var d = s > 0 ? (v[i] - m) / s : 0, kM = .5 + on * .5 * (d < 0 ? -1 : 1) * Math.pow(Math.min(1, Math.abs(d) / .4), .6);
+      var kB = wl > 0 ? .5 + .5 * onW * (dLR < 0 ? -1 : 1) * (P.xs[i] < P.split ? 1 : -1) : .5;
+      out.push(wl * kB + (1 - wl) * kM);
+    }
+    return out;
+  }
   /* the ground of a picture, coloured by the concentration under each place, so a gradient is seen as red fading to blue */
   function heatTint(c, x0, y0, w, h, P, a) {
-    var lg = c.createLinearGradient(x0, 0, x0 + w, 0);
-    P.xs.forEach(function (x, i) { lg.addColorStop(clamp(x / P.w), heat(P.values[i], a)); });
+    var lg = c.createLinearGradient(x0, 0, x0 + w, 0), k = heatKs(P);
+    P.xs.forEach(function (x, i) { lg.addColorStop(clamp(x / P.w), heat(k[i], a)); });
     c.fillStyle = lg; c.fillRect(x0, y0, w, h);
   }
   /* a graph of that concentration, under the picture: concentration up, the place across, the curve filled in the colours
@@ -163,8 +188,8 @@
         c.strokeStyle = 'rgba(190,220,245,.35)'; c.lineWidth = 1; c.setLineDash([3, 5]);
         c.beginPath(); c.moveTo(xm, g.y); c.lineTo(xm, g.y + g.h); c.stroke(); c.setLineDash([]);
       }
-      var lg = c.createLinearGradient(L, 0, R, 0);
-      P.xs.forEach(function (x, i) { lg.addColorStop(clamp(x / P.w), heat(P.values[i], .85)); });
+      var lg = c.createLinearGradient(L, 0, R, 0), k = heatKs(P);
+      P.xs.forEach(function (x, i) { lg.addColorStop(clamp(x / P.w), heat(k[i], .85)); });
       c.beginPath(); c.moveTo(L, base); pts.forEach(function (p) { c.lineTo(p[0], p[1]); }); c.lineTo(R, base); c.closePath();
       c.fillStyle = lg; c.fill();
       c.strokeStyle = '#FFFFFF'; c.lineWidth = 2; c.lineJoin = 'round';
@@ -182,6 +207,8 @@
     for (i = 0; i < v.length; i++) if (v[i] >= mn + .8 * (mx - mn)) a = i;
     for (i = a + 1; i < v.length; i++) if (v[i] <= mn + .2 * (mx - mn)) { b = i; break; }
     if (a < 0 || b < 0 || b - a < 1) return null;
+    /* a drop at a wall is a step (its two points 0.02 px apart): the arrow still spans 40 px, from the higher level down to the lower */
+    while (G.pts[b][0] - G.pts[a][0] < 40 && (a > 0 || b < G.pts.length - 1)) { if (a > 0) a--; if (b < G.pts.length - 1 && G.pts[b][0] - G.pts[a][0] < 40) b++; }
     return { a: G.pts[a], b: G.pts[b] };
   }
 

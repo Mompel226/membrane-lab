@@ -92,7 +92,7 @@
         kinds: { air: { n: [14, 40], speed: 116, r: 6 }, scent: { n: [26, 0], speed: 116, r: 6.5 } }
       });
       var ringI = sim.kinds[0].n[0] + sim.kinds[0].n[1];   /* the first scent particle */
-      var prof = Sim.profile(sim, 'scent', { full: 26 / (W / 2), sigma: 52, tau: 1.4, split: function () { return dv.r < H ? W / 2 : null; } });
+      var prof = Sim.profile(sim, 'scent', { full: 26 / (W / 2), sigma: 52, tau: 1.4, split: function () { return dv.r < H ? W / 2 : null; }, open: function () { return dv.r / H; } });
       /* the ringed particle's path, and the moment it last changed direction: the ring pulses as it hits something */
       var vx0 = 0, vy0 = 0, hitAt = -9;
       sim.onMove = function (s) {

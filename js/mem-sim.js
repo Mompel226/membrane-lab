@@ -347,32 +347,83 @@
      gradient is kind of like a slope"). Each particle counts as a small spread-out piece (a gaussian, folded back at
      the walls, so nothing is lost outside the box): a few dozen particles still give a smooth curve, and the curve is
      steadied over time as an eye would read it. While a wall stands (`split()` gives its x, or null) the two sides are
-     worked out apart. o = { full: particles per px that count as 1, n?, sigma?, tau?, split? }; values[i] at xs[i]. */
+     worked out apart, and the curve has a point on each face of the wall, so it drops AT the wall (Daniel, 2 Dec 2026, of
+     the diffusion film's divider: "a very big steep drop in the concentration … that divider then is not doing a good
+     job": the drop began 20 px before the divider, between two of the evenly spaced points, and after the lift the
+     steadied curve kept the divider's step for a second).
+     A divider that lifts (`open()`: 0 closed, 1 gone): while it is closed, each box's concentration is its particles
+     over its volume, as its counter says, so each side is level (before, the first random places of 26 particles drew a
+     hump, and its low end near the wall turned blue); the curve of the one box is kept as well, starting from the one that
+     those two levels give, and as the divider opens the curve drawn passes from the two boxes to the one box, so the step
+     melts into the slope while the divider lifts, with no jump when it leaves the box.
+     o = { full: particles per px that count as 1, n?, sigma?, tau?, split?, open? }; values[i] at xs[i]; wall: the share
+     of the curve drawn that is still the two boxes apart (1 while the wall is closed, 0 without a wall). */
   function profile(sim, kind, o) {
-    var n = o.n || 29, w = sim.w, sg = o.sigma || 34, tau = o.tau || .7, ki = sim.kindIx(kind), xs = [], i;
-    for (i = 0; i < n; i++) xs.push(w * i / (n - 1));
-    var v = new Float32Array(n), raw = new Float32Array(n), fresh = true, norm = 1 / (sg * Math.sqrt(2 * Math.PI) * o.full);
+    var n = o.n || 29, w = sim.w, sg = o.sigma || 34, tau = o.tau || .7, ki = sim.kindIx(kind), base = [], i;
+    for (i = 0; i < n; i++) base.push(w * i / (n - 1));
+    var norm = 1 / (sg * Math.sqrt(2 * Math.PI) * o.full), fresh = true, made = '';
+    /* the one box's curve is folded back where a particle's middle turns at the end walls, its radius in from them (folded at the
+       walls themselves, the curve fell 12 % at each end of a box where the particles were evenly spread) */
+    var e0 = Math.max(3, (sim.RK && sim.RK[ki]) || 0), e1 = w - e0;
+    /* vW, fW: the two sides apart (fW: at each face of the wall); vF, fF: the one box (fF: where the wall stands) */
+    var vW = new Float32Array(n), vF = new Float32Array(n), rW = new Float32Array(n), rF = new Float32Array(n), fW = [0, 0], rWF = [0, 0], fF = 0;
     function g(d) { d /= sg; return Math.exp(-d * d / 2); }
-    return {
-      xs: xs, values: v, w: w,
+    /* the one box's curve that two levels give: at each place, the share of a gaussian over each side */
+    function fromLevels(split, mean) {
+      var at = function (x) { for (var p = e0 + 1, sum = 0; p < e1; p += 2) sum += mean[p >= split ? 1 : 0] * o.full * 2 * (g(x - p) + g(x - (2 * e0 - p)) + g(x - (2 * e1 - p))); return sum * norm; };
+      for (i = 0; i < n; i++) vF[i] = at(base[i]);
+      fF = at(split);
+    }
+    var P = {
+      xs: base, values: vF, w: w, split: null, wall: 0,
       /* flat: the ups and downs of a few particles, not a slope (MemDraw.slopeOf uses the same .45) */
-      flat: function () { var mx = -1e9, mn = 1e9; for (var j = 0; j < n; j++) { mx = Math.max(mx, v[j]); mn = Math.min(mn, v[j]); } return mx - mn < .45; },
+      flat: function () { var v = P.values, mx = -1e9, mn = 1e9; for (var j = 0; j < v.length; j++) { mx = Math.max(mx, v[j]); mn = Math.min(mn, v[j]); } return mx - mn < .45; },
       reset: function () { fresh = true; },
       step: function (dt) {
-        var split = o.split ? o.split() : null;
-        for (i = 0; i < n; i++) raw[i] = 0;
+        var split = o.split ? o.split() : null, walled = split != null, lifts = walled && !!o.open;
+        var op = !walled ? 1 : lifts ? Math.max(0, Math.min(1, o.open())) : 0, closed = lifts && op <= 0, one = !walled || (lifts && !closed);
+        var rFF = 0, cnt = [0, 0];
+        for (i = 0; i < n; i++) rW[i] = rF[i] = 0;
+        rWF[0] = rWF[1] = 0;
         for (var q = 0; q < sim.N; q++) {
           if (sim.K[q] !== ki) continue;
-          var px = sim.X[q], right = split != null && px >= split, lo = right ? split : 0, hi = split != null && !right ? split : w;
-          for (i = 0; i < n; i++) {
-            if (split != null && (xs[i] >= split) !== right) continue;      /* the wall stands between them */
-            raw[i] += g(xs[i] - px) + g(xs[i] - (2 * lo - px)) + g(xs[i] - (2 * hi - px));
+          var px = sim.X[q];
+          if (one) {
+            for (i = 0; i < n; i++) rF[i] += g(base[i] - px) + g(base[i] - (2 * e0 - px)) + g(base[i] - (2 * e1 - px));
+            if (walled) rFF += g(split - px) + g(split - (2 * e0 - px)) + g(split - (2 * e1 - px));
+          }
+          if (walled) {
+            var right = px >= split, lo = right ? split : 0, hi = right ? w : split;
+            cnt[right ? 1 : 0]++;
+            if (lifts) continue;
+            for (i = 0; i < n; i++) if ((base[i] >= split) === right) rW[i] += g(base[i] - px) + g(base[i] - (2 * lo - px)) + g(base[i] - (2 * hi - px));
+            rWF[right ? 1 : 0] += g(split - px) + g(split - (2 * lo - px)) + g(split - (2 * hi - px));
           }
         }
-        var a = fresh ? 1 : 1 - Math.exp(-dt / tau); fresh = false;
-        for (i = 0; i < n; i++) v[i] += (raw[i] * norm - v[i]) * a;
+        var a = fresh ? 1 : 1 - Math.exp(-dt / tau);
+        if (lifts) {
+          /* each side level at its particles over its volume; while it is closed, the one box's curve that those levels give */
+          var mean = [cnt[0] / Math.max(1, split) / o.full, cnt[1] / Math.max(1, w - split) / o.full], k = fresh ? 1 : 1 - Math.exp(-dt / .3);
+          for (i = 0; i < n; i++) vW[i] += (mean[base[i] >= split ? 1 : 0] - vW[i]) * k;
+          fW[0] += (mean[0] - fW[0]) * k; fW[1] += (mean[1] - fW[1]) * k;
+          if (closed && (fresh || made !== cnt.join())) { fromLevels(split, mean); made = cnt.join(); }
+        } else if (walled) {
+          for (i = 0; i < n; i++) vW[i] += (rW[i] * norm - vW[i]) * a;
+          fW[0] += (rWF[0] * norm - fW[0]) * a; fW[1] += (rWF[1] * norm - fW[1]) * a;
+        }
+        if (one) { for (i = 0; i < n; i++) vF[i] += (rF[i] * norm - vF[i]) * a; if (walled) fF += (rFF * norm - fF) * a; }
+        fresh = false;
+        var m = walled ? 1 - op : 0;
+        P.split = split; P.wall = m;
+        if (!walled) { P.xs = base; P.values = vF; return; }
+        var xs = [], vs = [];
+        for (i = 0; i < n; i++) if (base[i] < split - .5) { xs.push(base[i]); vs.push(m * vW[i] + (1 - m) * vF[i]); }
+        xs.push(split - .01, split + .01); vs.push(m * fW[0] + (1 - m) * fF, m * fW[1] + (1 - m) * fF);
+        for (i = 0; i < n; i++) if (base[i] > split + .5) { xs.push(base[i]); vs.push(m * vW[i] + (1 - m) * vF[i]); }
+        P.xs = xs; P.values = vs;
       }
     };
+    return P;
   }
 
   global.MemSim = { make: function (o) { return new Sim(o); }, Track: Track, rng: rng, DT: DT, channels: channels, profile: profile };

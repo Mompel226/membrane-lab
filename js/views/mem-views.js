@@ -41,7 +41,7 @@
     var ringI = 54;
     sim.onMove = function (s) { s.trail.push(s.X[ringI], s.Y[ringI]); if (s.trail.length > 150) s.trail.splice(0, 2); };
     /* the concentration of scent across the box: 1 is the left box at the start. While the divider stands, the boxes are apart */
-    var prof = Sim.profile(sim, 'scent', { full: 26 / (W / 2), sigma: 52, tau: 1.4, split: function () { return dv.r < H ? W / 2 : null; } });
+    var prof = Sim.profile(sim, 'scent', { full: 26 / (W / 2), sigma: 52, tau: 1.4, split: function () { return dv.r < H ? W / 2 : null; }, open: function () { return dv.r / H; } });
     prof.step(0);
     function reset() { sim.reset(); lifted = false; dv.r = 0; dv.bal = false; dv.since = 0; prof.reset(); prof.step(0); }
     function lift() { lifted = true; }

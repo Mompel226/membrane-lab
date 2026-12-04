@@ -60,7 +60,8 @@ particles are solid: each moves in a straight line until it hits another particl
 mostly through channel proteins, and a protein carrier is never open at both ends. In the root hair cell's picture four kinds of
 mineral ion enter, each only through the carrier of its own colour; then the water, and the counters show that more enters than leaves. A large title over each side says
 which has the higher concentration (red) or water potential and which the lower (blue), and a graph under the diffusion boxes
-shows the concentration gradient as a slope that becomes flat. Every mitochondrion is the same drawing: its inner membrane is
+shows each closed box level at its own concentration, with the drop exactly at the divider; as the divider lifts, the step
+becomes the concentration gradient, one slope that becomes flat. Every mitochondrion is the same drawing: its inner membrane is
 one line, folded inwards. With so
 few particles, the counts at equilibrium go up and down a little, as they would: nothing holds them equal. Molecules
 and membranes are drawn at their true sizes beside each other wherever the picture says so, and the motion is slowed down
