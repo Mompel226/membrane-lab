@@ -15,7 +15,7 @@ by **Dr Daniel Mompel Riera**
 
 </div>
 
-![The Membrane Lab: water molecules crossing a partially permeable membrane between a dilute and a concentrated sucrose solution, beside the station's cards](docs/img/screen.jpg)
+![The Membrane Lab: particles of scent spreading from a higher to a lower concentration, beside the station Diffusion](docs/img/screen.jpg)
 
 ---
 
@@ -35,6 +35,8 @@ the answer.
 | ⚖️ **One factor at a time** | two boxes that differ in temperature, concentration gradient, surface area or distance: watch which one moves more particles across |
 | 🧅 **Real cells** | photographs of red onion cells in a dilute and in a concentrated solution, with the vacuole, cell wall and cell membrane named on them |
 | 📖 **A shared glossary** | one wording per term, the same in every lab; press 한국어, 中文 or 日本語 to see each word's name in Korean, Chinese or Japanese, and 🔊 to hear the hard words |
+| 🎓 **IB and beyond, your choice** | a switch at the top of every station's Learn tab, *Show IB and beyond the syllabus*: on the first time a pupil opens the lab; turned off, it hides the IB lines and the ideas beyond the IGCSE syllabus, and the lab remembers the choice |
+| ✏️ **Typed answers** | hyphens and spaces do not count (*semi-permeable* = *semipermeable*); the right word with another ending or a small spelling slip counts as right, shown in amber with a short note so the pupil puts it right; a word that could be another term is never accepted by its sound |
 
 > [!NOTE]
 > **The right answers are stored only as scrambled fingerprints.** The lab can tell a student they are wrong, but its
