@@ -149,22 +149,29 @@
      downs of a few particles at equilibrium stay the grey of "equal". While a wall stands, each side is one colour: a closed
      box is well mixed, so it has one concentration, which its title names; as a lifting wall opens, the colours pass from the
      two sides to the one box with the curve (P.wall). Before 2 Dec 2026 the colour was the value itself, so the left box of the
-     diffusion film, still the higher, was grey-pink at two thirds of its first concentration, and blue-grey near its wall */
+     diffusion film, still the higher, was grey-pink at two thirds of its first concentration, and blue-grey near its wall.
+     A doorway through the wall (P.door, its two faces: station 3's races) belongs to neither side: its places pass from the
+     colour of one side to the other's as the concentration passes from one face's to the other's (4 Dec 2026: before, the
+     colour changed at once in the middle of the Distance race's long doorway) */
   function heatKs(P) {
     var v = P.values, n = v.length, m = 0, s = 0, mx = -1e9, mn = 1e9, i, out = [], wl = P.split != null ? (P.wall == null ? 1 : P.wall) : 0;
+    var D = P.door, sideOf = function (x) { return D ? (x <= D[0] ? 0 : x >= D[1] ? 1 : -1) : x < P.split ? 0 : 1; };
     for (i = 0; i < n; i++) { m += v[i] / n; mx = Math.max(mx, v[i]); mn = Math.min(mn, v[i]); }
     for (i = 0; i < n; i++) s = Math.max(s, Math.abs(v[i] - m));
-    var on = clamp((mx - mn - .35) / .2), sum = [0, 0], cnt = [0, 0], dLR = 0, onW = 0;
+    var on = clamp((mx - mn - .35) / .2), sum = [0, 0], cnt = [0, 0], dLR = 0, onW = 0, fA = 0, fB = 0;
     if (wl > 0) {
-      for (i = 0; i < n; i++) { var r = P.xs[i] < P.split ? 0 : 1; sum[r] += v[i]; cnt[r]++; }
+      for (i = 0; i < n; i++) { var r = sideOf(P.xs[i]); if (r >= 0) { sum[r] += v[i]; cnt[r]++; } if (D && P.xs[i] === D[0]) fA = v[i]; if (D && P.xs[i] === D[1]) fB = v[i]; }
       dLR = (cnt[0] ? sum[0] / cnt[0] : 0) - (cnt[1] ? sum[1] / cnt[1] : 0); onW = clamp((Math.abs(dLR) - .15) / .2);
     }
+    var kL = .5 + .5 * onW * (dLR < 0 ? -1 : 1);
     for (i = 0; i < n; i++) {
       /* a place 40 % as far from the mean as the furthest, or further, has the full colour, so the side that is still the
          higher reads red even where a few particles fewer are at that moment (2 Dec 2026: just after the lift, the station's
          left wall was grey-pink); only the middle of the slope, near the mean, passes through grey */
       var d = s > 0 ? (v[i] - m) / s : 0, kM = .5 + on * .5 * (d < 0 ? -1 : 1) * Math.pow(Math.min(1, Math.abs(d) / .4), .6);
-      var kB = wl > 0 ? .5 + .5 * onW * (dLR < 0 ? -1 : 1) * (P.xs[i] < P.split ? 1 : -1) : .5;
+      var sd = wl > 0 ? sideOf(P.xs[i]) : 0, kB = .5;
+      if (wl > 0) kB = sd === 0 ? kL : sd === 1 ? 1 - kL
+        : kL + (1 - 2 * kL) * (Math.abs(fA - fB) > .05 ? clamp((fA - v[i]) / (fA - fB)) : (P.xs[i] - D[0]) / (D[1] - D[0]));
       out.push(wl * kB + (1 - wl) * kM);
     }
     return out;

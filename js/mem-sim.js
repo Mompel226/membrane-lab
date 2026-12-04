@@ -356,8 +356,18 @@
      hump, and its low end near the wall turned blue); the curve of the one box is kept as well, starting from the one that
      those two levels give, and as the divider opens the curve drawn passes from the two boxes to the one box, so the step
      melts into the slope while the divider lifts, with no jump when it leaves the box.
+     A doorway through a wall (the gate's `door`: station 3's races, where the wall's thickness is the distance): the curve is
+     the concentration per area, so a particle in the doorway counts for the doorway's height, not the box's (Daniel, 4 Dec
+     2026, "Yes, mend it": before, each slice of the box was counted, so the curve fell inside the long doorway of the
+     Distance race, as if the doorway held less scent than both boxes, and the two sides met in a step at its middle). Each
+     box is worked out apart, folded back where its particles' middles turn (folded at the walls themselves, each box's curve
+     fell by up to 30 % near its wall); the doorway's own curve bends, near each end, to meet the face of the box there, so
+     the concentration falls along the doorway with no step: across a thin wall the drop is as wide as the wall, through a
+     thick one it is the gentler gradient of the longer distance, and while the scent first fills the doorway its front is
+     seen where it is.
      o = { full: particles per px that count as 1, n?, sigma?, tau?, split?, open? }; values[i] at xs[i]; wall: the share
-     of the curve drawn that is still the two boxes apart (1 while the wall is closed, 0 without a wall). */
+     of the curve drawn that is still the two boxes apart (1 while the wall is closed, 0 without a wall); door: the two faces
+     of a doorway's wall, or null. */
   function profile(sim, kind, o) {
     var n = o.n || 29, w = sim.w, sg = o.sigma || 34, tau = o.tau || .7, ki = sim.kindIx(kind), base = [], i;
     for (i = 0; i < n; i++) base.push(w * i / (n - 1));
@@ -368,6 +378,58 @@
     /* vW, fW: the two sides apart (fW: at each face of the wall); vF, fF: the one box (fF: where the wall stands) */
     var vW = new Float32Array(n), vF = new Float32Array(n), rW = new Float32Array(n), rF = new Float32Array(n), fW = [0, 0], rWF = [0, 0], fF = 0;
     function g(d) { d /= sg; return Math.exp(-d * d / 2); }
+    /* a gaussian folded back at lo and at hi as often as it reaches them, so none of it is lost outside lo–hi, however narrow */
+    function fold(x, p, lo, hi) {
+      var l2 = 2 * (hi - lo), K = Math.min(6, Math.ceil(4 * sg / Math.max(1, l2))), s = 0;
+      for (var k = -K; k <= K; k++) s += g(x - p - k * l2) + g(x - (2 * lo - p) - k * l2);
+      return s;
+    }
+    /* a doorway through the wall (see the head of this function): its faces a and b; dL, dR: where a particle's middle turns at them */
+    var gd = sim.gate && sim.gate.door ? sim.gate : null, dw = null;
+    function doorway(dt) {
+      var rd = (sim.RK && sim.RK[ki]) || 0, a = gd.x - gd.hw, b = gd.x + gd.hw, dL = a - rd, dR = b + rd, j;
+      /* a particle in the doorway stands for the height of the doorway where its middle can be, not the box's */
+      var wt = (sim.h - 2 * e0) / Math.max(1, gd.y1 - gd.y0 - 2 * rd);
+      if (!dw || dw.a !== a || dw.b !== b) {
+        /* the points: each box's (zones 0 and 2), its face (3, 4), and those in the doorway (1) */
+        var px0 = [], z0 = [];
+        /* bend: how far in from each end the doorway's curve bends to meet the box; a long doorway has a point there too */
+        var bend = Math.min(b - a, sg * .6), ins = [];
+        for (i = 0; i < n; i++) if (base[i] > a + .5 && base[i] < b - .5) ins.push(base[i]);
+        if (b - a > 3 * bend) ins.push(a + bend, b - bend);
+        ins.sort(function (u, v) { return u - v; });
+        for (i = 0; i < n; i++) if (base[i] < a - .5) { px0.push(base[i]); z0.push(0); }
+        px0.push(a); z0.push(3);
+        ins.forEach(function (x, k) { if (!k || x - ins[k - 1] > 2) { px0.push(x); z0.push(1); } });
+        px0.push(b); z0.push(4);
+        for (i = 0; i < n; i++) if (base[i] > b + .5) { px0.push(base[i]); z0.push(2); }
+        var M0 = px0.length;
+        dw = { a: a, b: b, bend: bend, xs: px0, z: z0, door: [a, b], box: new Float32Array(M0), tun: new Float32Array(M0), rb: new Float32Array(M0), rt: new Float32Array(M0), vs: new Array(M0) };
+        fresh = true;
+      }
+      var xs = dw.xs, zs = dw.z, M = xs.length;
+      for (j = 0; j < M; j++) dw.rb[j] = dw.rt[j] = 0;
+      for (var q = 0; q < sim.N; q++) {
+        if (sim.K[q] !== ki) continue;
+        var px = sim.X[q], at = px <= dL + .25 ? 0 : px >= dR - .25 ? 2 : 1;
+        for (j = 0; j < M; j++) {
+          var zj = zs[j];
+          if (at === 0) { if (zj === 0 || zj === 3) dw.rb[j] += fold(xs[j], px, e0, dL); }
+          else if (at === 2) { if (zj === 2 || zj === 4) dw.rb[j] += fold(xs[j], px, dR, e1); }
+          else if (zj !== 0 && zj !== 2) dw.rt[j] += wt * fold(xs[j], px, dL, dR);
+        }
+      }
+      var k = fresh ? 1 : 1 - Math.exp(-dt / tau);
+      for (j = 0; j < M; j++) { dw.box[j] += (dw.rb[j] * norm - dw.box[j]) * k; dw.tun[j] += (dw.rt[j] * norm - dw.tun[j]) * k; }
+      fresh = false;
+      /* the doorway's curve, bent near each end to meet the face of the box there */
+      var jA = zs.indexOf(3), jB = zs.indexOf(4), dA = dw.box[jA] - dw.tun[jA], dB = dw.box[jB] - dw.tun[jB];
+      for (j = 0; j < M; j++) {
+        var uA = Math.max(0, 1 - (xs[j] - a) / dw.bend), uB = Math.max(0, 1 - (b - xs[j]) / dw.bend);
+        dw.vs[j] = zs[j] === 1 ? dw.tun[j] + dA * uA + dB * uB : dw.box[j];
+      }
+      P.xs = xs; P.values = dw.vs; P.wall = 1; P.door = dw.door;
+    }
     /* the one box's curve that two levels give: at each place, the share of a gaussian over each side */
     function fromLevels(split, mean) {
       var at = function (x) { for (var p = e0 + 1, sum = 0; p < e1; p += 2) sum += mean[p >= split ? 1 : 0] * o.full * 2 * (g(x - p) + g(x - (2 * e0 - p)) + g(x - (2 * e1 - p))); return sum * norm; };
@@ -375,12 +437,13 @@
       fF = at(split);
     }
     var P = {
-      xs: base, values: vF, w: w, split: null, wall: 0,
+      xs: base, values: vF, w: w, split: null, wall: 0, door: null,
       /* flat: the ups and downs of a few particles, not a slope (MemDraw.slopeOf uses the same .45) */
       flat: function () { var v = P.values, mx = -1e9, mn = 1e9; for (var j = 0; j < v.length; j++) { mx = Math.max(mx, v[j]); mn = Math.min(mn, v[j]); } return mx - mn < .45; },
       reset: function () { fresh = true; },
       step: function (dt) {
         var split = o.split ? o.split() : null, walled = split != null, lifts = walled && !!o.open;
+        if (walled && !lifts && gd) { P.split = split; doorway(dt); return; }
         var op = !walled ? 1 : lifts ? Math.max(0, Math.min(1, o.open())) : 0, closed = lifts && op <= 0, one = !walled || (lifts && !closed);
         var rFF = 0, cnt = [0, 0];
         for (i = 0; i < n; i++) rW[i] = rF[i] = 0;
