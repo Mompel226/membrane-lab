@@ -63,9 +63,10 @@ mostly through channel proteins, and a protein carrier is never open at both end
 mineral ion enter, each only through the carrier of its own colour; then the water, and the counters show that more enters than leaves. A large title over each side says
 which has the higher concentration (red) or water potential and which the lower (blue), and a graph under the diffusion boxes
 shows each closed box level at its own concentration, with the drop exactly at the divider; as the divider lifts, the step
-becomes the concentration gradient, one slope that becomes flat. Under the races of station 3, where the thickness of the
-wall is the distance, the graph counts the scent in the doorway per area, as in the boxes, so it falls gently along a long
-doorway and steeply across a thin wall. Every mitochondrion is the same drawing: its inner membrane is
+becomes the concentration gradient, one slope that becomes flat. In the races of station 3 the particles pass through a
+wall of cells, one cell thick, with the same room on each side of it in both boxes. In the Distance race one wall is four
+cells thick, so the graph falls gently across it and steeply across the thin wall; in the Surface area race only a quarter
+of one wall is cells, and the rest of it is solid. Every mitochondrion is the same drawing: its inner membrane is
 one line, folded inwards. With so
 few particles, the counts at equilibrium go up and down a little, as they would: nothing holds them equal. Molecules
 and membranes are drawn at their true sizes beside each other wherever the picture says so, and the motion is slowed down
