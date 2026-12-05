@@ -268,53 +268,58 @@
      Two boxes, side by side, that differ in ONE factor. The same seed, the same start: the difference is the factor. */
   Views.add('race', function (spec, ctx) {
     /* H: the two boxes; under each, the graph of its concentration of scent, so a steeper gradient is seen as a steeper drop */
-    var W = 560, H = 318, GY = H + 10, GH = 78, pw = 272, gapX = 16, foc = 'temp', t = 0, END = 10, go = 0, profs = [], fin = null;
+    var W = 560, H = 318, GY = H + 10, GH = 78, gapX = 16, foc = 'temp', t = 0, END = 10, go = 0, profs = [], fin = null;
     /* the net movements when the count ended */
     function ending() { fin = sims.map(function (q) { return q.crossed('scent').net; }); }
-    /* `seeds`: runs measured so that, at every second from the fourth on, the faster box is ahead; each is a middle run of
-       those that do, so the size of the difference is not exaggerated */
+    /* In every race the two sides of a box are parted by a wall of metal bars with gaps, which the particles pass through
+       anywhere along it (MemSim.raceWall), one row of bars thick unless the race changes it, with the same room on each side of
+       it in both boxes (Daniel, 5 Dec 2026: "Go with look 1, build it", of two looks drawn for him; before, the walls were solid
+       with a doorway, and the Distance race's thick wall was a tunnel that took its room from the right side: "the longer
+       distance is because it's crossing a membrane ... I don't know if the opening idea here really helps").
+       `cols`: how many rows of bars thick each box's wall is (the Distance race: two and one, so the box with the thicker wall
+       is the longer); `reach`: the share of the wall's height that has gaps (the Surface area race: about a quarter, around its
+       middle, and all of it). `seeds`: runs measured so that, at every second from the fourth on, the faster box is ahead
+       (tools/race-seeds.mjs); each is a middle run of those that do, so the size of the difference is not exaggerated */
     var FACT = {
-      temp: { name: 'Temperature', a: 'lower temperature', b: 'higher temperature', heat: [1, 2], n: [40, 40], door: [120, 120], hw: [5, 5], seeds: [30, 51, 6] },
-      grad: { name: 'Concentration gradient', a: 'less steep gradient', b: 'steeper gradient', t: ['Less steep', 'Steeper', 'concentration gradient'], heat: [1, 1], n: [18, 52], door: [120, 120], hw: [5, 5], seeds: [23, 51, 24] },
-      area: { name: 'Surface area', a: 'smaller surface area', b: 'larger surface area', heat: [1, 1], n: [40, 40], door: [50, 190], hw: [5, 5], seeds: [37, 47, 43] },
-      dist: { name: 'Distance', a: 'longer distance', b: 'shorter distance', heat: [1, 1], n: [40, 40], door: [120, 120], hw: [46, 5], seeds: [30, 38, 45] }
+      temp: { name: 'Temperature', a: 'lower temperature', b: 'higher temperature', heat: [1, 2], n: [40, 40], cols: [1, 1], reach: [1, 1], seeds: [59, 15, 37] },
+      grad: { name: 'Concentration gradient', a: 'less steep gradient', b: 'steeper gradient', t: ['Less steep', 'Steeper', 'concentration gradient'], heat: [1, 1], n: [18, 52], cols: [1, 1], reach: [1, 1], seeds: [51, 4, 83] },
+      area: { name: 'Surface area', a: 'smaller surface area', b: 'larger surface area', sub: ['gaps in part of the wall', 'gaps along the whole wall'], heat: [1, 1], n: [40, 40], cols: [1, 1], reach: [.28, 1], seeds: [44, 2, 99] },
+      dist: { name: 'Distance', a: 'longer distance', b: 'shorter distance', sub: ['two rows of bars', 'one row of bars'], heat: [1, 1], n: [40, 40], cols: [2, 1], reach: [1, 1], seeds: [16, 21, 4] }
     };
-    /* each wall starts at the same place, so the side the particles start in has the same volume in both boxes */
-    function wallX(hw) { return pw / 2 - 5 + hw; }
+    /* S: the room on each side of a wall, the same left and right and in both boxes; pws: the widths of the two boxes */
+    var S = 0, pws = [0, 0], walls = [null, null];
     var sims = [null, null];
     function build() {
       var f = FACT[foc], seed = f.seeds[go % f.seeds.length];
+      var d = [0, 1].map(function (i) { return Sim.raceWall(f.cols[i], f.reach[i], 0, H).d; });
+      S = (W - gapX - d[0] - d[1]) / 4;
+      walls = [0, 1].map(function (i) { return Sim.raceWall(f.cols[i], f.reach[i], S, H); });
+      pws = [0, 1].map(function (i) { return 2 * S + walls[i].d; });
       sims = [0, 1].map(function (i) {
-        var door = f.door[i], hw = f.hw[i];
-        var s = Sim.make({ seed: seed, w: pw, h: H, margin: 6, hit: true,
-          gate: { x: wallX(hw), hw: hw, door: true, y0: H / 2 - door / 2, y1: H / 2 + door / 2 },
-          /* air particles fill the box, so a scent particle turns only where it hits one (29 Nov 2026): 52 particles on the left, and the
-             same crowd of air on the right, whatever the length of the wall leaves there */
-          kinds: { air: { n: [52 - f.n[i], Math.round(52 * (pw - wallX(hw) - hw) / (pw - wallX(5) - 5))], speed: 60, r: 5 }, scent: { n: [f.n[i], 0], speed: 60, r: 5 } } });
+        var wl = walls[i], free = Sim.freeShare(wl.bars, H, S, S + wl.d, 5);
+        var s = Sim.make({ seed: seed, w: pws[i], h: H, margin: 6, hit: true, gate: { x: S + wl.d / 2, hw: wl.d / 2, bars: wl.bars },
+          /* air particles fill the box, so a scent particle turns only where it hits one (29 Nov 2026): 52 particles on the left,
+             the same crowd of air on the right, and in the gaps of the wall */
+          kinds: { air: { n: [52 - f.n[i], 52, Math.round(52 * free * wl.d / S)], speed: 60, r: 5 }, scent: { n: [f.n[i], 0, 0], speed: 60, r: 5 } } });
         s.heat = f.heat[i];
         return s;
       });
-      /* both graphs on one scale, the larger starting concentration as 1 */
-      var full = Math.max(f.n[0], f.n[1]) / (pw / 2 - 5);
-      profs = sims.map(function (s, i) { var p = Sim.profile(s, 'scent', { full: full, n: 15, sigma: 26, tau: 1.1, split: function () { return wallX(f.hw[i]); } }); p.step(0); return p; });
+      /* both graphs on one scale, the larger starting concentration as 1; each coloured by its own two sides (`own`) */
+      var full = Math.max(f.n[0], f.n[1]) / S;
+      profs = sims.map(function (s, i) { var p = Sim.profile(s, 'scent', { full: full, n: Math.round(pws[i] / 19) + 1, sigma: 26, tau: 1.1, own: true, split: function () { return S + walls[i].d / 2; } }); p.step(0); return p; });
       t = 0; fin = null;
     }
     function race(steps) { while (steps-- > 0) { sims[0].step(); sims[1].step(); profs[0].step(DT); profs[1].step(DT); } }
     build();
     function panel(c, i, f) {
-      var s = sims[i], door = f.door[i], hw = f.hw[i], gx = wallX(hw);
-      D.frame(c, 0, 0, pw, H, 12, function () {
-        D.ground(c, 0, 0, pw, H, C.air1, C.air0);
-        if (f.heat[i] > 1) { c.fillStyle = 'rgba(255,120,60,.13)'; c.fillRect(0, 0, pw, H); }
-        /* the wall, with its doorway: the doorway's height is the surface area, the wall's thickness the distance */
-        var lg = c.createLinearGradient(gx - hw, 0, gx + hw, 0);
-        lg.addColorStop(0, '#7E93A8'); lg.addColorStop(.5, '#C9D7E3'); lg.addColorStop(1, '#6E8499');
-        c.fillStyle = lg;
-        c.fillRect(gx - hw, 0, 2 * hw, H / 2 - door / 2);
-        c.fillRect(gx - hw, H / 2 + door / 2, 2 * hw, H / 2 - door / 2);
+      var s = sims[i], w = pws[i], wl = walls[i];
+      D.frame(c, 0, 0, w, H, 12, function () {
+        D.ground(c, 0, 0, w, H, C.air1, C.air0);
+        if (f.heat[i] > 1) { c.fillStyle = 'rgba(255,120,60,.13)'; c.fillRect(0, 0, w, H); }
+        D.barWall(c, wl.bars, H);
         molsBy(c, s, 26, ['air', 'scent']);
       });
-      D.concGraph(c, profs[i], { x: 0, y: GY, w: pw, h: GH, mid: gx, max: 1.2 });
+      D.concGraph(c, profs[i], { x: 0, y: GY, w: w, h: GH, band: [S, S + wl.d], max: 1.2 });
     }
     var scene = {
       W: W, H: GY + GH,
@@ -323,14 +328,14 @@
       draw: function (c) {
         var f = FACT[foc], T = c.getTransform();
         panel(c, 0, f);
-        c.translate(pw + gapX, 0);
+        c.translate(pws[0] + gapX, 0);
         panel(c, 1, f);
         c.setTransform(T);
       },
       labels: function () {
         var f = FACT[foc];
         function name(x) { return x.charAt(0).toUpperCase() + x.slice(1); }
-        return [title('a', '', f.t ? f.t[0] : name(f.a), f.t ? f.t[2] : '', 0, pw), title('b', '', f.t ? f.t[1] : name(f.b), f.t ? f.t[2] : '', W - pw, W),
+        return [title('a', '', f.t ? f.t[0] : name(f.a), f.t ? f.t[2] : f.sub ? f.sub[0] : '', 0, pws[0]), title('b', '', f.t ? f.t[1] : name(f.b), f.t ? f.t[2] : f.sub ? f.sub[1] : '', W - pws[1], W),
                 { id: 'g', text: 'concentration of scent across each box', x: 60, y: GY + GH - 16, side: 'B' }];
       },
       read: function (pill) {
@@ -340,11 +345,12 @@
         pill('c', t >= END ? 'count ended at ' + END + ' s' : Math.floor(t) + ' s', t >= END ? 'warn' : 'ok');
       }
     };
+    var KEY = [['scent', 'scent particle'], ['air', 'air particle'], ['wallbar', 'bar of the wall']];
     var V = MV({
-      scene: scene, lines: [0, 2], sides: 'in', aria: 'Two boxes side by side, each with a doorway in a wall, and under each a graph of its concentration of scent. They differ in one factor; the box with the faster diffusion has more particles across its wall.',
+      scene: scene, lines: [0, 2], sides: 'in', aria: 'Two boxes side by side, and under each a graph of its concentration of scent. In each box a wall of metal bars stands between the two sides, and the particles pass through the gaps between the bars. The boxes differ in one factor; the box with the faster diffusion has more particles across its wall.',
       barLabel: 'Which factor', buttons: [['temp', 'Temperature'], ['grad', 'Gradient'], ['area', 'Surface area'], ['dist', 'Distance'], ['run', 'Run again', 'memv__btn--act']],
       read: [['a', 'Net movement:'], ['b', 'Net movement:'], ['c', 'Time:']],
-      key: { all: [['scent', 'scent particle'], ['air', 'air particle']], sets: [['scent particle', 'air particle']], now: function () { return ['scent particle', 'air particle']; } },
+      key: { all: KEY, sets: [KEY.map(function (k) { return k[1]; })], now: function () { return KEY.map(function (k) { return k[1]; }); } },
       onButton: function (id) { if (id === 'run') { go++; build(); ran(); V.names(); V.paint(); } else ctx.pick(id, { stay: true }); }
     });
     function ran() { if (V.isStill()) { race(60 * END); t = END; ending(); } }
@@ -352,7 +358,7 @@
     return {
       el: V.el, start: function () { V.start(); V.press(foc); if (t === 0) ran(); V.names(); V.paint(); }, stop: V.stop,
       say: 'One factor changed, the rest the same: in which box do more particles cross?',
-      credit: 'Particles drawn for this lab, shown many millions of times slower than in reality. The difference in speed between the two temperatures is drawn larger than the real one.',
+      credit: 'Particles drawn for this lab, shown many millions of times slower than in reality. The difference in speed between the two temperatures is drawn larger than the real one. The wall is drawn as metal bars with gaps; in an organism, the particles pass through cell membranes and layers of cells.',
       focus: function (part) { if (part) show(part); }
     };
   });

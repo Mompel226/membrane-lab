@@ -150,18 +150,23 @@
      box is well mixed, so it has one concentration, which its title names; as a lifting wall opens, the colours pass from the
      two sides to the one box with the curve (P.wall). Before 2 Dec 2026 the colour was the value itself, so the left box of the
      diffusion film, still the higher, was grey-pink at two thirds of its first concentration, and blue-grey near its wall.
-     A doorway through the wall (P.door, its two faces: station 3's races) belongs to neither side: its places pass from the
-     colour of one side to the other's as the concentration passes from one face's to the other's (4 Dec 2026: before, the
-     colour changed at once in the middle of the Distance race's long doorway) */
+     A wall the particles pass through (P.faces, its two faces: station 3's races) belongs to neither side: its places pass from
+     the colour of one side to the other's as the concentration passes from one face's to the other's (4 Dec 2026: before, the
+     colour changed at once in the middle of the Distance race's long doorway). With P.own (those races, 5 Dec 2026) each box is
+     judged against its own two sides, as a share of the two together: full red and blue at a difference of 30 % (2 to 1), grey
+     under 10 %, so a box with few particles is coloured as surely as one with many while its sides differ (Daniel, of a build
+     withdrawn that day, where the 18-particle box was drawn level and grey at 13 particles against 5: "the less steep seems to
+     reach equilibrium faster than the steeper") */
   function heatKs(P) {
     var v = P.values, n = v.length, m = 0, s = 0, mx = -1e9, mn = 1e9, i, out = [], wl = P.split != null ? (P.wall == null ? 1 : P.wall) : 0;
-    var D = P.door, sideOf = function (x) { return D ? (x <= D[0] ? 0 : x >= D[1] ? 1 : -1) : x < P.split ? 0 : 1; };
+    var D = P.faces, sideOf = function (x) { return D ? (x <= D[0] ? 0 : x >= D[1] ? 1 : -1) : x < P.split ? 0 : 1; };
     for (i = 0; i < n; i++) { m += v[i] / n; mx = Math.max(mx, v[i]); mn = Math.min(mn, v[i]); }
     for (i = 0; i < n; i++) s = Math.max(s, Math.abs(v[i] - m));
     var on = clamp((mx - mn - .35) / .2), sum = [0, 0], cnt = [0, 0], dLR = 0, onW = 0, fA = 0, fB = 0;
     if (wl > 0) {
       for (i = 0; i < n; i++) { var r = sideOf(P.xs[i]); if (r >= 0) { sum[r] += v[i]; cnt[r]++; } if (D && P.xs[i] === D[0]) fA = v[i]; if (D && P.xs[i] === D[1]) fB = v[i]; }
-      dLR = (cnt[0] ? sum[0] / cnt[0] : 0) - (cnt[1] ? sum[1] / cnt[1] : 0); onW = clamp((Math.abs(dLR) - .15) / .2);
+      var mL = cnt[0] ? sum[0] / cnt[0] : 0, mR = cnt[1] ? sum[1] / cnt[1] : 0;
+      dLR = mL - mR; onW = P.own ? clamp((Math.abs(dLR) / Math.max(1e-6, mL + mR) - .1) / .2) : clamp((Math.abs(dLR) - .15) / .2);
     }
     var kL = .5 + .5 * onW * (dLR < 0 ? -1 : 1);
     for (i = 0; i < n; i++) {
@@ -183,7 +188,8 @@
     c.fillStyle = lg; c.fillRect(x0, y0, w, h);
   }
   /* a graph of that concentration, under the picture: concentration up, the place across, the curve filled in the colours
-     of its values. P: a profile (MemSim.profile); g = { x, y, w, h, mid?: the x of the dashed middle, max? }.
+     of its values. P: a profile (MemSim.profile); g = { x, y, w, h, mid?: the x of the dashed middle, band?: the two faces of
+     a wall, drawn faintly between two dashed lines, max? }.
      It returns the curve's points and its base line, so that an arrow or a name can find the slope. */
   function concGraph(c, P, g) {
     var base = g.y + g.h - 10, top = g.y + 14, mx = g.max || 1.15, sc = (base - top) / mx, L = g.x + 7, R = g.x + g.w - 7;
@@ -194,6 +200,12 @@
         var xm = lerp(L, R, g.mid / P.w);
         c.strokeStyle = 'rgba(190,220,245,.35)'; c.lineWidth = 1; c.setLineDash([3, 5]);
         c.beginPath(); c.moveTo(xm, g.y); c.lineTo(xm, g.y + g.h); c.stroke(); c.setLineDash([]);
+      }
+      if (g.band) {
+        var b0 = lerp(L, R, g.band[0] / P.w), b1 = lerp(L, R, g.band[1] / P.w);
+        c.fillStyle = 'rgba(190,210,230,.1)'; c.fillRect(b0, g.y, b1 - b0, g.h);
+        c.strokeStyle = 'rgba(190,210,230,.42)'; c.lineWidth = 1; c.setLineDash([3, 5]);
+        c.beginPath(); c.moveTo(b0, g.y); c.lineTo(b0, g.y + g.h); c.moveTo(b1, g.y); c.lineTo(b1, g.y + g.h); c.stroke(); c.setLineDash([]);
       }
       var lg = c.createLinearGradient(L, 0, R, 0), k = heatKs(P);
       P.xs.forEach(function (x, i) { lg.addColorStop(clamp(x / P.w), heat(k[i], .85)); });
@@ -370,6 +382,17 @@
     }
     c.strokeStyle = C.wallLo; c.lineWidth = 1.4;
     c.beginPath(); c.moveTo(x0, y0); c.lineTo(x0, y1); c.moveTo(x1, y0); c.lineTo(x1, y1); c.stroke();
+  }
+
+  /* ---------- the wall of station 3's races (MemSim.raceWall): metal bars with gaps, in the metal of the races' walls since
+     22 Nov 2026; a solid stretch is one long bar. bars: [{ x0, y0, x1, y1 }]; H: the height of the box ---------- */
+  function barWall(c, bars, H) {
+    bars.forEach(function (b) {
+      var y0 = Math.max(0, b.y0), y1 = Math.min(H, b.y1), lg = c.createLinearGradient(b.x0, 0, b.x1, 0);
+      lg.addColorStop(0, '#7E93A8'); lg.addColorStop(.5, '#C9D7E3'); lg.addColorStop(1, '#6E8499');
+      c.fillStyle = lg; c.fillRect(b.x0, y0, b.x1 - b.x0, y1 - y0);
+      c.strokeStyle = 'rgba(40,58,76,.55)'; c.lineWidth = 1; c.strokeRect(b.x0 + .5, y0 + .5, b.x1 - b.x0 - 1, y1 - y0 - 1);
+    });
   }
 
   /* ---------- a mitochondrion ----------
@@ -835,7 +858,7 @@
   }
   function D_rr(c, x, y, w, h, r) { rr(c, x, y, w, h, r); }
 
-  global.MemDraw = { C: C, across: across, mol: mol, ball: ball, rr: rr, ground: ground, frame: frame, arrow: arrow, heat: heat, heatTint: heatTint, concGraph: concGraph, slopeOf: slopeOf, bilayer: bilayer, carrier: carrier, channel: channel, mito: mito, mitoEdge: mitoEdge, wallBand: wallBand,
+  global.MemDraw = { C: C, across: across, mol: mol, ball: ball, rr: rr, ground: ground, frame: frame, arrow: arrow, heat: heat, heatTint: heatTint, concGraph: concGraph, barWall: barWall, slopeOf: slopeOf, bilayer: bilayer, carrier: carrier, channel: channel, mito: mito, mitoEdge: mitoEdge, wallBand: wallBand,
                      plantCell: plantCell, plantGeom: plantGeom, animalCell: animalCell, beaker: beaker, beakerGlass: beakerGlass, bag: bag, seedling: seedling, bagPath: bagPath, polyPath: polyPath, boxPts: boxPts,
                      lerp: lerp, clamp: clamp, ease: ease, seg: seg, mixHex: mixHex, TAU: TAU };
 })(window);

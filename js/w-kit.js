@@ -199,6 +199,7 @@
     glucose: '<path fill="rgba(255,201,92,.25)" stroke="#FFC95C" stroke-width="1.5" stroke-linejoin="round" d="M11 2.4l6 0 3 4.6-3 4.6-6 0-3-4.6z"/>',
     scent: '<circle fill="#FF7FBF" cx="14" cy="7" r="4.7"/><circle fill="#FFE3F1" cx="12.5" cy="5.4" r="1.3"/>',
     air: '<circle fill="#8FA4B8" cx="11.8" cy="7" r="3.8"/><circle fill="#A9BACB" cx="16.2" cy="7" r="3.8"/>',
+    wallbar: '<rect x="10" y="1.5" width="8" height="11" fill="#A9BCCD" stroke="#3E5468" stroke-width=".8"/>',
     oxygen: '<circle fill="#FF7468" cx="11.4" cy="7" r="4.1"/><circle fill="#FF8A7F" cx="16.6" cy="7" r="4.1"/>',
     urea: '<circle fill="#6FA5FF" cx="9.8" cy="9.2" r="2.9"/><circle fill="#6FA5FF" cx="18.2" cy="9.2" r="2.9"/><circle fill="#FF7468" cx="14" cy="3.8" r="3.1"/><circle fill="#76839C" cx="14" cy="7.6" r="2.8"/>',
     co2: '<circle fill="#FF7468" cx="8.6" cy="7" r="3.6"/><circle fill="#FF7468" cx="19.4" cy="7" r="3.6"/><circle fill="#8D99B1" cx="14" cy="7" r="3.5"/>',
