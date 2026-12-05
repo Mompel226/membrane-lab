@@ -183,8 +183,7 @@
     c.fillStyle = lg; c.fillRect(x0, y0, w, h);
   }
   /* a graph of that concentration, under the picture: concentration up, the place across, the curve filled in the colours
-     of its values. P: a profile (MemSim.profile); g = { x, y, w, h, mid?: the x of the dashed middle, band?: the two faces of
-     a wall of cells, drawn faintly in its colour, max? }.
+     of its values. P: a profile (MemSim.profile); g = { x, y, w, h, mid?: the x of the dashed middle, max? }.
      It returns the curve's points and its base line, so that an arrow or a name can find the slope. */
   function concGraph(c, P, g) {
     var base = g.y + g.h - 10, top = g.y + 14, mx = g.max || 1.15, sc = (base - top) / mx, L = g.x + 7, R = g.x + g.w - 7;
@@ -195,12 +194,6 @@
         var xm = lerp(L, R, g.mid / P.w);
         c.strokeStyle = 'rgba(190,220,245,.35)'; c.lineWidth = 1; c.setLineDash([3, 5]);
         c.beginPath(); c.moveTo(xm, g.y); c.lineTo(xm, g.y + g.h); c.stroke(); c.setLineDash([]);
-      }
-      if (g.band) {
-        var b0 = lerp(L, R, g.band[0] / P.w), b1 = lerp(L, R, g.band[1] / P.w);
-        c.fillStyle = 'rgba(244,235,211,.1)'; c.fillRect(b0, g.y, b1 - b0, g.h);
-        c.strokeStyle = 'rgba(244,235,211,.4)'; c.lineWidth = 1; c.setLineDash([3, 5]);
-        c.beginPath(); c.moveTo(b0, g.y); c.lineTo(b0, g.y + g.h); c.moveTo(b1, g.y); c.lineTo(b1, g.y + g.h); c.stroke(); c.setLineDash([]);
       }
       var lg = c.createLinearGradient(L, 0, R, 0), k = heatKs(P);
       P.xs.forEach(function (x, i) { lg.addColorStop(clamp(x / P.w), heat(k[i], .85)); });
@@ -377,41 +370,6 @@
     }
     c.strokeStyle = C.wallLo; c.lineWidth = 1.4;
     c.beginPath(); c.moveTo(x0, y0); c.lineTo(x0, y1); c.moveTo(x1, y0); c.lineTo(x1, y1); c.stroke();
-  }
-
-  /* ---------- a wall of cells seen in section, `cols` cells thick (station 3's Distance race): animal cells, as in the wall of an
-     alveolus, so each is cytoplasm, a cell membrane and a nucleus, with no cell wall; flat cells, longer along the wall than
-     across it, and each column half a cell lower than the one before, as cells lie in a tissue. The particles of the race pass
-     through it anywhere and are drawn over it. x, y, w, h: the wall; `whole`: only whole cells, as tall as fill its height (the
-     short stretch of cells in a solid wall, never a cell cut off by the solid part) ---------- */
-  function cellWall(c, x, y, w, h, cols, whole) {
-    var cw = w / cols, ch = whole ? h / Math.max(1, Math.round(h / (cw * 3.2))) : cw * 3.2, k, yy, i = 0;
-    c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip();
-    for (k = 0; k < cols; k++) {
-      var x0 = x + k * cw;
-      for (yy = whole ? y : y - ch * (k % 2 ? .75 : .25); yy < y + h - .5; yy += ch, i++) {
-        rr(c, x0 + .6, yy + .6, cw - 1.2, ch - 1.2, cw * .38);
-        var cg = c.createLinearGradient(x0, 0, x0 + cw, 0);
-        cg.addColorStop(0, C.cyto1); cg.addColorStop(.45, C.cyto0); cg.addColorStop(1, C.cyto1);
-        c.fillStyle = cg; c.fill();
-        c.strokeStyle = C.memb; c.lineWidth = 1.4; c.stroke();
-        /* the nucleus, flat as the cell is, a little off its middle, with its nucleolus */
-        var nx = x0 + cw / 2, ny = yy + ch * (.5 + (i % 3 - 1) * .08), rx = cw * .24, ry = ch * .14;
-        var ng = c.createRadialGradient(nx - rx * .3, ny - ry * .35, rx * .1, nx, ny, ry);
-        ng.addColorStop(0, C.nuc0); ng.addColorStop(1, C.nuc1);
-        c.fillStyle = ng; c.beginPath(); c.ellipse(nx, ny, rx, ry, 0, 0, TAU); c.fill();
-        c.strokeStyle = C.nucLo; c.lineWidth = .9; c.stroke();
-        c.fillStyle = C.nucLo; c.beginPath(); c.arc(nx + rx * .15, ny - ry * .2, rx * .3, 0, TAU); c.fill();
-      }
-    }
-    c.restore();
-  }
-  /* the part of such a wall that nothing crosses (the Surface area race): plain, in the colour of the box's own sides, so it is
-     taken for the box and never for metal or for cells (Daniel, 5 Dec 2026: "something that looks like an iron separation and
-     then suddenly cells, the students are going to be like, oh, why this change?") */
-  function solidWall(c, x, y, w, h) {
-    c.fillStyle = 'rgba(176,212,240,.2)'; c.fillRect(x, y, w, h);
-    c.strokeStyle = 'rgba(176,212,240,.55)'; c.lineWidth = 1.2; c.strokeRect(x + .6, y + .6, w - 1.2, h - 1.2);
   }
 
   /* ---------- a mitochondrion ----------
@@ -877,7 +835,7 @@
   }
   function D_rr(c, x, y, w, h, r) { rr(c, x, y, w, h, r); }
 
-  global.MemDraw = { C: C, across: across, mol: mol, ball: ball, rr: rr, ground: ground, frame: frame, arrow: arrow, heat: heat, heatTint: heatTint, concGraph: concGraph, slopeOf: slopeOf, bilayer: bilayer, carrier: carrier, channel: channel, mito: mito, mitoEdge: mitoEdge, wallBand: wallBand, cellWall: cellWall, solidWall: solidWall,
+  global.MemDraw = { C: C, across: across, mol: mol, ball: ball, rr: rr, ground: ground, frame: frame, arrow: arrow, heat: heat, heatTint: heatTint, concGraph: concGraph, slopeOf: slopeOf, bilayer: bilayer, carrier: carrier, channel: channel, mito: mito, mitoEdge: mitoEdge, wallBand: wallBand,
                      plantCell: plantCell, plantGeom: plantGeom, animalCell: animalCell, beaker: beaker, beakerGlass: beakerGlass, bag: bag, seedling: seedling, bagPath: bagPath, polyPath: polyPath, boxPts: boxPts,
                      lerp: lerp, clamp: clamp, ease: ease, seg: seg, mixHex: mixHex, TAU: TAU };
 })(window);

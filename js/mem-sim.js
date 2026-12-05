@@ -41,13 +41,10 @@
   /* o = { seed, w, h,
            gate: { x, hw, pass(kindName, y, dir, sim) → chance of crossing at each meeting with the wall (0: it bounces off
                    the wall), lane?(y) → the line of the channel at y, or -1,
-                   door?, y0?, y1?, layer? } | null,   (door: a wall 2 × hw thick with an opening, y0–y1, right through it: in
-                                                the opening particles move in straight lines and hit each other as anywhere,
-                                                so they may come back, and a longer opening takes longer.
-                                                layer: a wall 2 × hw thick that the particles pass through anywhere, as a
-                                                gas passes through a wall of cells: it turns no particle, and in it they move
-                                                and hit each other as anywhere, so its thickness is a distance to cross)
-           kinds: { name: { n: [left, right, inside a layer or a doorway's opening?], speed, through?, r?, keep? } }, margin?, hit?,
+                   door?, y0?, y1? } | null,   (door: a wall 2 × hw thick with an opening, y0–y1, right through it: in the
+                                                opening particles move in straight lines and hit each other as anywhere,
+                                                so they may come back, and a longer opening takes longer)
+           kinds: { name: { n: [left, right], speed, through?, r?, keep? } }, margin?, hit?,
            clear?(x, y, r) → may a particle start here? (solid shapes of a scene's own, whose hits its onMove works out) }
      Without a gate there is one region, and n[0] particles of each kind. */
   function Sim(o) {
@@ -55,11 +52,11 @@
     /* thin: a divider with an opening, not a membrane: a particle that may pass goes straight on through, and where the divider
        does not stand (`blocks(y)` false) particles on the two sides meet and hit each other as anywhere else */
     this.gate = o.gate ? { x: o.gate.x, hw: o.gate.hw || 2, pass: o.gate.pass || null, door: !!o.gate.door, y0: o.gate.y0, y1: o.gate.y1, lane: o.gate.lane || null,
-                           thin: !!o.gate.thin, blocks: o.gate.blocks || null, layer: !!o.gate.layer } : null;
+                           thin: !!o.gate.thin, blocks: o.gate.blocks || null } : null;
     this.names = Object.keys(o.kinds);
     this.kinds = this.names.map(function (k) { return o.kinds[k]; });
     var n = 0, self = this;
-    this.kinds.forEach(function (k) { n += k.n[0] + (self.gate ? k.n[1] + ((self.gate.layer || self.gate.door) && k.n[2] || 0) : 0); });
+    this.kinds.forEach(function (k) { n += k.n[0] + (self.gate ? k.n[1] : 0); });
     this.N = n;
     this.X = new Float32Array(n); this.Y = new Float32Array(n);
     this.VX = new Float32Array(n); this.VY = new Float32Array(n);
@@ -95,14 +92,10 @@
     this.trail = [];
     this.ED.fill(0); this.PK.fill(0); this.DS = null;
     this.kinds.forEach(function (k, ki) {
-      (g && (g.layer || g.door) ? [0, 1, 2] : [0, 1]).forEach(function (s) {
+      [0, 1].forEach(function (s) {
         if (s && !g) return;
         var x0 = g ? (s ? g.x + g.hw + m : m) : m, x1 = g ? (s ? self.w - m : g.x - g.hw - m) : self.w - m, y0 = m, y1 = self.h - m;
-        /* a wall the particles pass through holds no gap at its faces, and the particles inside it (s 2) are there from the start;
-           so are those inside a doorway's opening */
-        if (g && g.layer) { x0 = s === 2 ? g.x - g.hw : s ? g.x + g.hw : m; x1 = s === 2 ? g.x + g.hw : s ? self.w - m : g.x - g.hw; }
-        if (g && g.door && s === 2) { x0 = g.x - g.hw; x1 = g.x + g.hw; y0 = g.y0 + m; y1 = g.y1 - m; }
-        for (var c = 0; c < (k.n[s] || 0); c++, i++) {
+        for (var c = 0; c < k.n[s]; c++, i++) {
           /* best-candidate sampling: the point farthest from those already placed, so the first frame is evenly spread */
           var bx = 0, by = 0, bd = -1;
           for (var t = 0; t < 10; t++) {
@@ -117,7 +110,6 @@
           self.VX[i] = Math.cos(a); self.VY[i] = Math.sin(a);
           self.A[i] = r() * TAU; self.SP[i] = (r() - .5) * 3;
           self.K[i] = ki; self.TR[i] = 0; self.LN[i] = -1;
-          if (s === 2) self.side[ki][bx < g.x ? 0 : 1]++;
         }
       });
     });
@@ -142,7 +134,7 @@
         for (var a = Math.max(0, ci - 1); a <= Math.min(cols - 1, ci + 1); a++) {
           for (var j = head[a + b * cols]; j >= 0; j = next[j]) {
             if (j <= i) continue;
-            if (g && !g.layer && (X[i] < g.x) !== (X[j] < g.x) && !(g.thin && g.blocks && !g.blocks((Y[i] + Y[j]) / 2)) && !(g.door && Y[i] > g.y0 && Y[i] < g.y1 && Y[j] > g.y0 && Y[j] < g.y1)) continue;   /* the wall stands between them */
+            if (g && (X[i] < g.x) !== (X[j] < g.x) && !(g.thin && g.blocks && !g.blocks((Y[i] + Y[j]) / 2)) && !(g.door && Y[i] > g.y0 && Y[i] < g.y1 && Y[j] > g.y0 && Y[j] < g.y1)) continue;   /* the wall stands between them */
             var dx = X[j] - X[i], dy = Y[j] - Y[i], R = RK[K[i]] + RK[K[j]], d2 = dx * dx + dy * dy;
             if (d2 >= R * R) continue;
             var d = Math.sqrt(d2) || .01, ux = d2 ? dx / d : 1, uy = d2 ? dy / d : 0, ov = (R - d) / 2;
@@ -167,7 +159,7 @@
           if (eY < eX && X[i] > g.x - g.hw && X[i] < g.x + g.hw) Y[i] = Y[i] <= g.y0 + rq ? g.y0 + rq + .5 : g.y1 - rq - .5;
           else X[i] = X[i] < g.x ? g.x - g.hw - rq : g.x + g.hw + rq;
         }
-      } else if (g && !g.layer && !(g.thin && g.blocks && !g.blocks(Y[i]))) { var so = g.thin ? rq : this.kinds[K[i]].solid && rq || 0, gL = g.x - g.hw - so, gR = g.x + g.hw + so; if (X[i] < g.x) { if (X[i] > gL) X[i] = gL; } else if (X[i] < gR) X[i] = gR; }
+      } else if (g && !(g.thin && g.blocks && !g.blocks(Y[i]))) { var so = g.thin ? rq : this.kinds[K[i]].solid && rq || 0, gL = g.x - g.hw - so, gR = g.x + g.hw + so; if (X[i] < g.x) { if (X[i] > gL) X[i] = gL; } else if (X[i] < gR) X[i] = gR; }
     }
   };
 
@@ -220,7 +212,7 @@
   Sim.prototype.step = function () {
     var r = this.r, g = this.gate, w = this.w, h = this.h, heat = this.heat, m = 3;
     if (g && g.thin) { this.S0 = this.S0 || new Uint8Array(this.N); for (var q0 = 0; q0 < this.N; q0++) this.S0[q0] = this.X[q0] < g.x ? 0 : 1; }
-    if (g && (g.door || g.layer) && !this.DS) { this.DS = new Uint8Array(this.N); for (var q3 = 0; q3 < this.N; q3++) this.DS[q3] = this.X[q3] < g.x ? 0 : 1; }
+    if (g && g.door && !this.DS) { this.DS = new Uint8Array(this.N); for (var q3 = 0; q3 < this.N; q3++) this.DS[q3] = this.X[q3] < g.x ? 0 : 1; }
     for (var i = 0; i < this.N; i++) {
       /* e: a particle turns where its own edge meets the edge of the box or a wall, never where its middle does */
       var ki = this.K[i], k = this.kinds[ki], sp = k.speed * heat, rr = k.r || 0, e = Math.max(m, rr);
@@ -277,7 +269,7 @@
           if (this.X[i] <= gL2 && nx > gL2) { nx = 2 * gL2 - nx; this.VX[i] = -Math.abs(this.VX[i]); }        /* off its left face */
           else if (this.X[i] >= gR2 && nx < gR2) { nx = 2 * gR2 - nx; this.VX[i] = Math.abs(this.VX[i]); }  /* off its right face */
         }
-      } else if (g && !g.layer) {
+      } else if (g) {
         /* a `solid` kind (never crosses) touches the wall with its own edge; one that may cross is turned at its middle, at the mouth */
         var sol = k.solid && k.r || 0, L = g.x - g.hw - sol, R = g.x + g.hw + sol;
         if (this.X[i] <= L && nx > L) {
@@ -307,9 +299,8 @@
       var s1 = this.X[q1] < g.x ? 0 : 1, k1 = this.K[q1];
       if (s1 !== this.S0[q1]) { if (s1) { this.ab[k1]++; this.side[k1][0]--; this.side[k1][1]++; } else { this.ba[k1]++; this.side[k1][1]--; this.side[k1][0]++; } }
     }
-    /* a doorway, or a wall the particles pass through: a particle has crossed when it comes out of the far face; inside, it
-       counts for the side it came from */
-    if (g && (g.door || g.layer)) for (var q4 = 0; q4 < this.N; q4++) {
+    /* a doorway: a particle has crossed when it comes out of the far end; inside, it counts for the side it came from */
+    if (g && g.door) for (var q4 = 0; q4 < this.N; q4++) {
       var was = this.DS[q4], now = this.X[q4] < g.x - g.hw ? 0 : this.X[q4] > g.x + g.hw ? 1 : was;
       if (now !== was) { var k4 = this.K[q4]; if (now) { this.ab[k4]++; this.side[k4][0]--; this.side[k4][1]++; } else { this.ba[k4]++; this.side[k4][1]--; this.side[k4][0]++; } this.DS[q4] = now; }
     }
@@ -365,13 +356,15 @@
      hump, and its low end near the wall turned blue); the curve of the one box is kept as well, starting from the one that
      those two levels give, and as the divider opens the curve drawn passes from the two boxes to the one box, so the step
      melts into the slope while the divider lifts, with no jump when it leaves the box.
-     A doorway through a thin wall (the gate's `door`: station 3's races of temperature, gradient and surface area): each box
-     is worked out apart, folded back where its particles' middles turn (folded at the wall itself, each box's curve fell by
-     up to 30 % near its wall), and the curve passes straight from one face to the other, so the drop is as wide as the wall,
-     with no step in its middle (Daniel, 4 Dec 2026, "Yes, mend it"). A particle in the doorway is on its way through, in
-     neither box. A doorway longer than the curve's smoothing would need a curve of its own, per area: the Distance race had
-     one until 5 Dec 2026 (git 70ae12f), when its doorway became a wall of cells that the particles pass through (the gate's
-     `layer`, which stops nothing, so that box has the one curve, with no `split`).
+     A doorway through a wall (the gate's `door`: station 3's races, where the wall's thickness is the distance): the curve is
+     the concentration per area, so a particle in the doorway counts for the doorway's height, not the box's (Daniel, 4 Dec
+     2026, "Yes, mend it": before, each slice of the box was counted, so the curve fell inside the long doorway of the
+     Distance race, as if the doorway held less scent than both boxes, and the two sides met in a step at its middle). Each
+     box is worked out apart, folded back where its particles' middles turn (folded at the walls themselves, each box's curve
+     fell by up to 30 % near its wall); the doorway's own curve bends, near each end, to meet the face of the box there, so
+     the concentration falls along the doorway with no step: across a thin wall the drop is as wide as the wall, through a
+     thick one it is the gentler gradient of the longer distance, and while the scent first fills the doorway its front is
+     seen where it is.
      o = { full: particles per px that count as 1, n?, sigma?, tau?, split?, open? }; values[i] at xs[i]; wall: the share
      of the curve drawn that is still the two boxes apart (1 while the wall is closed, 0 without a wall); door: the two faces
      of a doorway's wall, or null. */
@@ -391,32 +384,51 @@
       for (var k = -K; k <= K; k++) s += g(x - p - k * l2) + g(x - (2 * lo - p) - k * l2);
       return s;
     }
-    /* a doorway through a thin wall (see the head of this function): its faces a and b; dL, dR: where a particle's middle turns at them */
+    /* a doorway through the wall (see the head of this function): its faces a and b; dL, dR: where a particle's middle turns at them */
     var gd = sim.gate && sim.gate.door ? sim.gate : null, dw = null;
     function doorway(dt) {
       var rd = (sim.RK && sim.RK[ki]) || 0, a = gd.x - gd.hw, b = gd.x + gd.hw, dL = a - rd, dR = b + rd, j;
+      /* a particle in the doorway stands for the height of the doorway where its middle can be, not the box's */
+      var wt = (sim.h - 2 * e0) / Math.max(1, gd.y1 - gd.y0 - 2 * rd);
       if (!dw || dw.a !== a || dw.b !== b) {
-        /* the points: each box's (zones 0 and 2), its face (3, 4), and the doorway's middle (1), where the colour is the grey half way */
+        /* the points: each box's (zones 0 and 2), its face (3, 4), and those in the doorway (1) */
         var px0 = [], z0 = [];
+        /* bend: how far in from each end the doorway's curve bends to meet the box; a long doorway has a point there too */
+        var bend = Math.min(b - a, sg * .6), ins = [];
+        for (i = 0; i < n; i++) if (base[i] > a + .5 && base[i] < b - .5) ins.push(base[i]);
+        if (b - a > 3 * bend) ins.push(a + bend, b - bend);
+        ins.sort(function (u, v) { return u - v; });
         for (i = 0; i < n; i++) if (base[i] < a - .5) { px0.push(base[i]); z0.push(0); }
-        px0.push(a, (a + b) / 2, b); z0.push(3, 1, 4);
+        px0.push(a); z0.push(3);
+        ins.forEach(function (x, k) { if (!k || x - ins[k - 1] > 2) { px0.push(x); z0.push(1); } });
+        px0.push(b); z0.push(4);
         for (i = 0; i < n; i++) if (base[i] > b + .5) { px0.push(base[i]); z0.push(2); }
-        dw = { a: a, b: b, xs: px0, z: z0, door: [a, b], box: new Float32Array(px0.length), rb: new Float32Array(px0.length) };
+        var M0 = px0.length;
+        dw = { a: a, b: b, bend: bend, xs: px0, z: z0, door: [a, b], box: new Float32Array(M0), tun: new Float32Array(M0), rb: new Float32Array(M0), rt: new Float32Array(M0), vs: new Array(M0) };
         fresh = true;
       }
-      var xs = dw.xs, zs = dw.z, M = xs.length, jA = zs.indexOf(3), jB = zs.indexOf(4), jM = zs.indexOf(1);
-      for (j = 0; j < M; j++) dw.rb[j] = 0;
+      var xs = dw.xs, zs = dw.z, M = xs.length;
+      for (j = 0; j < M; j++) dw.rb[j] = dw.rt[j] = 0;
       for (var q = 0; q < sim.N; q++) {
         if (sim.K[q] !== ki) continue;
-        var px = sim.X[q];
-        if (px <= dL + .25) { for (j = 0; j < M; j++) if (zs[j] === 0 || zs[j] === 3) dw.rb[j] += fold(xs[j], px, e0, dL); }
-        else if (px >= dR - .25) { for (j = 0; j < M; j++) if (zs[j] === 2 || zs[j] === 4) dw.rb[j] += fold(xs[j], px, dR, e1); }
+        var px = sim.X[q], at = px <= dL + .25 ? 0 : px >= dR - .25 ? 2 : 1;
+        for (j = 0; j < M; j++) {
+          var zj = zs[j];
+          if (at === 0) { if (zj === 0 || zj === 3) dw.rb[j] += fold(xs[j], px, e0, dL); }
+          else if (at === 2) { if (zj === 2 || zj === 4) dw.rb[j] += fold(xs[j], px, dR, e1); }
+          else if (zj !== 0 && zj !== 2) dw.rt[j] += wt * fold(xs[j], px, dL, dR);
+        }
       }
       var k = fresh ? 1 : 1 - Math.exp(-dt / tau);
-      for (j = 0; j < M; j++) if (j !== jM) dw.box[j] += (dw.rb[j] * norm - dw.box[j]) * k;
-      dw.box[jM] = (dw.box[jA] + dw.box[jB]) / 2;
+      for (j = 0; j < M; j++) { dw.box[j] += (dw.rb[j] * norm - dw.box[j]) * k; dw.tun[j] += (dw.rt[j] * norm - dw.tun[j]) * k; }
       fresh = false;
-      P.xs = xs; P.values = dw.box; P.wall = 1; P.door = dw.door;
+      /* the doorway's curve, bent near each end to meet the face of the box there */
+      var jA = zs.indexOf(3), jB = zs.indexOf(4), dA = dw.box[jA] - dw.tun[jA], dB = dw.box[jB] - dw.tun[jB];
+      for (j = 0; j < M; j++) {
+        var uA = Math.max(0, 1 - (xs[j] - a) / dw.bend), uB = Math.max(0, 1 - (b - xs[j]) / dw.bend);
+        dw.vs[j] = zs[j] === 1 ? dw.tun[j] + dA * uA + dB * uB : dw.box[j];
+      }
+      P.xs = xs; P.values = dw.vs; P.wall = 1; P.door = dw.door;
     }
     /* the one box's curve that two levels give: at each place, the share of a gaussian over each side */
     function fromLevels(split, mean) {
