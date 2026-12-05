@@ -288,6 +288,9 @@
     };
     /* S: the room on each side of a wall, the same left and right and in both boxes; pws: the widths of the two boxes */
     var S = 0, pws = [0, 0], walls = [null, null];
+    /* the counters at the top of each side (`counters`) can be left out, for a film whose counts a slide hides until a click
+       (?counters=0: IGCSE Lessons/Deck tools/examples/t3-L1/rate.mjs, the films of slide 12 of 3.1 Diffusion) */
+    var COUNT = !/[?&]counters=0(&|$)/.test(location.search);
     var sims = [null, null];
     function build() {
       var f = FACT[foc], seed = f.seeds[go % f.seeds.length];
@@ -318,8 +321,28 @@
         if (f.heat[i] > 1) { c.fillStyle = 'rgba(255,120,60,.13)'; c.fillRect(0, 0, w, H); }
         D.barWall(c, wl.bars, H);
         molsBy(c, s, 26, ['air', 'scent']);
+        if (COUNT) counters(c, s, wl);
       });
       D.concGraph(c, profs[i], { x: 0, y: GY, w: w, h: GH, band: [S, S + wl.d], max: 1.2 });
+    }
+    /* how many scent particles each side holds now, at the top of that side: red for the higher, blue for the lower, grey while
+       they are about equal (as the graph). The two sides have the same room, so the counts compare the concentrations, and the
+       right side starts empty, so its count is the net movement (Daniel, 5 Dec 2026: "a little counter of the pink balls at the
+       top of each of the spaces, so you know how many are in each side"; before, the less steep Gradient box, its few particles
+       spread out, looked as if it reached equilibrium first). A particle in the wall's gaps counts for the side it came from, as
+       the counters under the picture do */
+    function counters(c, s, wl) {
+      var n = s.count('scent'), rel = (n[0] - n[1]) / Math.max(1, n[0] + n[1]);
+      [0, 1].forEach(function (side) {
+        var cx = side ? S + wl.d + S / 2 : S / 2, cy = 21, hi = Math.abs(rel) < .1 ? 0 : (rel > 0) === !side ? 1 : -1;
+        var col = hi > 0 ? 'rgb(255,92,77)' : hi < 0 ? 'rgb(76,157,255)' : 'rgb(150,156,170)', txt = String(n[side]);
+        c.font = '700 18px Inter, system-ui, sans-serif';
+        var tw = c.measureText(txt).width, bw = tw + 38, bh = 28, x0 = cx - bw / 2;
+        D.rr(c, x0, cy - bh / 2, bw, bh, bh / 2); c.fillStyle = 'rgba(8,16,26,.84)'; c.fill();
+        c.lineWidth = 2.2; c.strokeStyle = col; c.stroke();
+        D.ball(c, x0 + 15, cy, 6.5, C.scent);
+        c.fillStyle = '#FFFFFF'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(txt, x0 + 27, cy + 1);
+      });
     }
     var scene = {
       W: W, H: GY + GH,
