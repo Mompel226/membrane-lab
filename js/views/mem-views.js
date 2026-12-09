@@ -1095,10 +1095,6 @@
         return [{ id: 'flow', text: 'blood plasma flows, carrying what is dissolved in it', x: W * .5, y: H - 28, side: 'B' }];
       }
     };
-    /* the enzyme's sample for the key: round, with the groove that holds a bond (the samples live in w-kit.js; this one is
-       added here until it joins them there) */
-    var KIT = global.WKit;
-    if (KIT && KIT.sw && !KIT.sw.enzyme) KIT.sw.enzyme = '<path fill="#E2A07C" stroke="#96462A" stroke-width="1" stroke-linejoin="round" d="M9.2 11.6C6.4 10.3 6.2 5.2 8.6 2.9 10.9.6 17.3.6 19.5 2.9c2.3 2.3 2.1 7.4-.7 8.7l-2.2-2.2h-5.2z"/>';
     var KEYS = {
       solution: ['water molecule', 'glucose molecule', 'hydrogen bond'],
       digestion: ['water molecule', 'starch: a chain of glucose units', 'glucose molecule', 'enzyme', 'the flow of the liquid', 'hydrogen bond'],
