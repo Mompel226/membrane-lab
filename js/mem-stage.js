@@ -23,12 +23,21 @@
      Upright lines at different places cannot cross. On a phone each name is a numbered pin, with the words in a key. */
   /* o.lines: how many lines a name may take above and below the drawing (2 and 2; 0: no names there). o.sides: the titles
      of its sides stand in the band above ('in'), or over it in a row of their own ('over'), or in one line across ('line') */
+  /* EDGE: how far every name stands inside its picture's edge, as a share of the names' font (10 px at 14 px). The names of a
+     band had stood 3 px from the picture's top edge and 6 px from its foot, and a third line ran past it, cut (Daniel, 9 Dec 2026,
+     of the Excretion Lab: "make sure that no labels are close to the edges ... in many, many diagrams"; tools/edge-names.mjs). A band
+     holds its lines of names: from where their lines end to the top of their words, .38 fonts and 1.18 a line; a phone's pin, 1.44;
+     the titles over the picture stand E below its top edge */
+  var EDGE = 10 / 14;
   function frame(svg, bg, W, H, D, narrow, px, aspect, o) {
-    var u = (W + 4) / D, f = px * u, ln = o.lines || [2, 2], hd = o.heads && !narrow ? f * 1.3 : 0;
-    function band(n) { return !n ? 2 : narrow ? f * 1.7 : f * (.59 + 1.18 * n) + 3; }
+    var u = (W + 4) / D, f = px * u, ln = o.lines || [2, 2], E = f * EDGE;
+    /* edge: the band is the picture's top ('T') or foot ('B'), and keeps E from it; under a row of titles or heads it does not.
+       Below its line a name reaches 1.33 fonts and 1.18 a line more, so the foot's band is .23 of a font less than the top's */
+    function band(n, edge) { return !n ? 2 : narrow ? f * (1.44 + EDGE) + 3 : f * ((edge === 'B' ? .152 : .38) + 1.18 * n + (edge ? EDGE : 0)) + 3; }
     /* the titles grow with the picture on a large screen */
-    var k = narrow ? 1 : Math.max(1, Math.min(1.25, D / 760)), sd = !o.sides ? 0 : (narrow ? 62 : o.sides === 'line' ? 35 : 52) * k * u, top = band(ln[0]), bot = band(ln[1]);
-    var up = o.sides === 'in' ? Math.max(sd, top) : sd + top;
+    var k = narrow ? 1 : Math.max(1, Math.min(1.25, D / 760)), sd = !o.sides ? 0 : (narrow ? 62 : o.sides === 'line' ? 35 : 52) * k * u;
+    var hd = o.heads && !narrow ? f * (1.3 + (sd ? 0 : EDGE)) : 0, top = band(ln[0], o.sides === 'in' || (!sd && !hd) ? 'T' : ''), bot = band(ln[1], 'B');
+    var up = o.sides === 'in' ? Math.max(sd ? sd + E : 0, top) : sd + top + (sd ? E : 0);
     var vb = { x: -2, y: -up - hd, w: W + 4, h: H + up + bot + hd, bw: W, bh: H, ex: 0, hd: hd };
     /* aspect: the figure's shape (width over height). A picture made smaller by the height of its column stands in the
        middle of the figure, and the width beside it is its names' (25 Nov 2026: at 1101 to 1366 px in a short window the
@@ -88,7 +97,7 @@
     var vb = lay.vb, f = lay.f, lo = vb.x + 4, hi = vb.x + vb.w - 4;
     return heads.map(function (q) {
       var w = measure(q.text, f, 'head') * 1.06, x = Math.max(lo + w / 2, Math.min(hi - w / 2, q.x));
-      return '<text class="cellv__head" x="' + K.n1(x) + '" y="' + K.n1(vb.y + lay.sd + f * 1.02) + '" text-anchor="middle" style="font-size:' + K.n1(f) + 'px">' + L.esc(q.text) + '</text>';
+      return '<text class="cellv__head" x="' + K.n1(x) + '" y="' + K.n1(vb.y + lay.sd + f * (1.02 + EDGE)) + '" text-anchor="middle" style="font-size:' + K.n1(f) + 'px">' + L.esc(q.text) + '</text>';
     }).join('');
   }
   /* ---------- the titles of a picture's sides ----------
@@ -130,13 +139,16 @@
     /* its side, less the room a name of the band above needs (the divider's, the membrane's) */
     var x0 = q.span[0], x1 = q.span[1], mid = (x0 + x1) / 2;
     taken.forEach(function (n) { if (n[1] > x0 && n[0] < x1) { if ((n[0] + n[1]) / 2 > mid) x1 = Math.min(x1, n[0] - 7 * u); else x0 = Math.max(x0, n[1] + 7 * u); } });
-    var w = x1 - x0, h = lay.sd - 5 * u, y = lay.sides === 'in' ? -h - 4 * u : vb.y + u, room = w / u - 18, rows;
+    var w = x1 - x0, h = lay.sd - 5 * u, y = lay.sides === 'in' ? -h - 4 * u : vb.y + u + lay.f * EDGE, room = w / u - 18, rows;
     function fit(t, want, least, kind) { return Math.max(least, Math.min(want, room / measure(t, 1, kind))); }
     if (lay.sides === 'line' && !nar) {
       var kl = Math.min(k, room / (measure(big, 18, 'head') + measure(small, 14, 'lb--hi') + 9));
       rows = [{ px: 18 * kl, parts: [{ t: big, px: 18 * kl }, { t: small, px: 14 * kl, small: true }] }];
     } else {
       var pp = nar ? (/, /.test(small) ? 12 : fit(small, 12, 11, 'lb--hi')) : fit(small, 14 * k, 12.2, 'lb--hi'), sm = !small ? [] : measure(small, pp, 'lb--hi') <= room + 1 ? [small] : small.replace(', ', ',|').split('|');
+      /* on a phone a line too long for its bar is made smaller to fit it, down to 9.6 px, so that its words stay inside the bar
+         and away from the picture's edge ("concentrated solution" had stood 5 px from it, at 11 px; tools/edge-names.mjs, 10 Dec 2026) */
+      if (nar && sm.length) pp = Math.max(9.6, Math.min(pp, Math.min.apply(null, sm.map(function (t) { return (room + 1) / measure(t, 1, 'lb--hi'); }))));
       /* on a phone a long title breaks after its place ("Outside the cell:"), or after its first word ("Higher" over "water
          potential"), where its words would not fit their bar even at their smallest (1 Dec 2026: cut at both ends in a film) */
       var bigs = nar && measure(big, 13, 'head') > room ? big.replace(': ', ':|').split('|') : [big];
@@ -150,9 +162,12 @@
     if (heads.length) items = items.filter(function (q) { return !q.head; });
     var titles = items.filter(function (q) { return q.span || q.spot; });
     if (titles.length) items = items.filter(function (q) { return !q.span && !q.spot; });
-    var vb = lay.vb, ex = vb.ex || 0, o = { items: items, left: -2, right: vb.bw + 2, font: lay.f, top: vb.y + 4, bottom: vb.y + vb.h - 4, bandT: -3, bandB: vb.bh + 3, bandL: 2 - ex, bandR: vb.bw - 2 + ex };
+    /* every name at least E inside the picture: a side name's words reach .13 of a font above its row and to its row's foot */
+    var vb = lay.vb, ex = vb.ex || 0, E = lay.f * EDGE, o = { items: items, left: -2, right: vb.bw + 2, font: lay.f, top: vb.y + E + lay.f * .13, bottom: vb.y + vb.h - E, bandT: -3, bandB: vb.bh + 3, bandL: vb.x + E, bandR: vb.x + vb.w - E };
     function titlesSvg(taken) { return titles.map(function (q) { return titleSvg(lay, q, taken); }).join(''); }
     if (narrow) {
+      /* on a phone a side name is a numbered pin inside the picture's edge, E from it (a pin stands 1.44 fonts and 8 units out from its margin) */
+      var pr = lay.f * .72; o.left = Math.max(o.left, 2 * pr + 10 + E); o.right = Math.min(o.right, vb.bw - 2 * pr - 10 - E);
       var P = L.pinLabels(Object.assign({}, o, { gap: 4 }));
       if (key) { key.hidden = !P.order.length; key.innerHTML = P.order.map(function (q) { return '<li><b>' + q.n + '</b> ' + L.esc(q.text) + '</li>'; }).join(''); }
       return titlesSvg([]) + P.svg;

@@ -391,342 +391,779 @@
   });
 
   /* ======================================================================= Water, the solvent
-     Liquid water as it really is: molecules touching, in no regular pattern, and sliding past each other, with hydrogen bonds (dashed) that break
-     and form again (memory particle-model-in-diagrams). Each dissolved particle is held by water molecules that move with
-     it. Molecules are at their true sizes beside each other; the picture is about 8 nm wide.
-     Each place shows what water does there (Daniel, 28 Nov 2026, of a digestion picture that only added a glucose molecule:
-     "I don't understand what that adds to the understanding of what you're explaining"): in digestion an enzyme dissolved in
-     water cuts starch, which does not dissolve, into maltose, which does; in excretion and in transport the liquid flows and
-     carries what is dissolved in it. */
+     Liquid water as it really is: molecules touching, in no regular pattern, and sliding past each other, with hydrogen bonds
+     (dashed) that break and form again (memory particle-model-in-diagrams). Each dissolved particle is held by water molecules
+     that move with it. Water fills every liquid of every place, with no gaps (Daniel, 9 Dec 2026: "make sure that there are no
+     gaps and water is everywhere"; 322 molecules in the box had left a twentieth of it further than 18 px from any of them).
+     Each place tells what water does there, in the story of the three films of the T3 osmosis slides (Daniel, 9 Dec 2026, of a
+     starch chain fed into a large enzyme: "absolutely horrible ... not accurate biologically speaking"; and "excretion and
+     transport, what you're showing is basically the same"):
+       digestion  in the small intestine an enzyme breaks starch into glucose, and a water molecule is used for each bond (the
+                  0610 examiner reports credit water "taking part in the chemical reactions that break down large molecules");
+                  the glucose dissolves, crosses the wall and is carried by the blood
+       excretion  the blood brings urea to a kidney; urine, urea dissolved in water, flows down the ureter to the bladder and
+                  leaves the body through the urethra
+       transport  blood plasma flows, carrying glucose, urea and ions dissolved in it
+     Molecules are at their true sizes beside each other; the organs are not, and the credit line says so. */
   Views.add('solvent', function (spec, ctx) {
-    var W = 560, H = 330, u = 72, D0 = 26, M = 34, t = 0, t0 = 0, mode = 'solution', rnd = Sim.rng(12), pts = [];
-    var SOL = {
-      solution: [{ k: 'glucose', x: 170, y: 120, r: 34 }, { k: 'glucose', x: 395, y: 215, r: 34 }],
-      excretion: [{ k: 'urea', x: 150, y: 110, r: 24 }, { k: 'urea', x: 330, y: 80, r: 24 }, { k: 'urea', x: 235, y: 245, r: 24 }, { k: 'urea', x: 440, y: 225, r: 24 }],
-      transport: [{ k: 'glucose', x: 140, y: 110, r: 34 }, { k: 'urea', x: 415, y: 95, r: 24 }, { k: 'mg', x: 280, y: 210, r: 16 }, { k: 'mg', x: 470, y: 250, r: 16 }]
-    };
-    /* where the liquid flows, and how fast (px a second): urine and blood plasma carry what is dissolved in them */
-    var FLOW = { excretion: 14, transport: 20 };
-    var BW = W + 2 * M, BH = H + 2 * M;
-    function wrapX(x) { return ((x + M) % BW + BW) % BW - M; }
-    function at(q, tt) {
-      /* each solute drifts slowly, with its shell of water, and goes with the liquid where it flows */
-      var i = q.x * .013 + q.y * .021;
-      return [wrapX(q.x + 26 * Math.sin(tt * .32 + i) + (FLOW[mode] || 0) * tt), q.y + 18 * Math.cos(tt * .27 + i * 1.7)];
+    var W = 560, H = 330, M = 34, BW = W + 2 * M, BH = H + 2 * M, t = 0, t0 = 0, mode = 'solution', rnd = Sim.rng(12), pts = [], V = null;
+    /* u: model units to the nanometre. Excretion draws its molecules at three quarters of that size, so that a kidney, a ureter
+       and a bladder fit round them; K scales every distance between water molecules with it */
+    var u = 72, K = 1, D0 = 27;
+    function scale(m) { u = m === 'excretion' ? 54 : 72; K = u / 72; D0 = 27 * K; }
+    function lim(v, a, b) { return v < a ? a : v > b ? b : v; }
+    function still() { return !!(V && V.isStill()); }
+    function glow(c, x, y, r, a) {
+      c.save(); c.globalCompositeOperation = 'lighter';
+      var g = c.createRadialGradient(x, y, 2, x, y, r); g.addColorStop(0, 'rgba(255,240,190,' + (a || .38) + ')'); g.addColorStop(1, 'rgba(255,240,190,0)');
+      c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); c.restore();
     }
 
-    /* ---- digestion. Amylase is a protein about as wide as this picture: only its left part is drawn, with its active site,
-       a cleft that holds the end of a starch chain. Starch is a chain of glucose units far longer than the picture, so it
-       comes in from the left edge. Every CUT seconds the chain moves two units into the cleft, the enzyme cuts the bond
-       behind them, and the two units leave as one molecule of maltose through the open lower side of the cleft. Water
-       molecules gather round each maltose molecule: it dissolves. They never gather round the starch: it does not dissolve. */
-    var CUT = 4.4, SP = 58, GX = 500, GY = 150, ENZ = { x: 650, y: 150, r: 236 }, KEEP = 4;
-    var NOTCH = [[392, 116], [546, 116], [546, 200], [516, 262], [392, 262]];
-    function inPoly(P, x, y) {
-      var c = false;
-      for (var i = 0, j = P.length - 1; i < P.length; j = i++) {
-        if ((P[i][1] > y) !== (P[j][1] > y) && x < (P[j][0] - P[i][0]) * (y - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c;
-      }
-      return c;
+    /* ---- a solution, and blood plasma: water in a box with no walls (what leaves at one side comes in at the other) ---- */
+    var SOL = {
+      solution: [{ k: 'glucose', x: 170, y: 120, r: 34 }, { k: 'glucose', x: 395, y: 215, r: 34 }],
+      transport: [{ k: 'glucose', x: 140, y: 110, r: 34 }, { k: 'urea', x: 415, y: 95, r: 24 }, { k: 'mg', x: 280, y: 210, r: 16 }, { k: 'mg', x: 470, y: 250, r: 16 }]
+    };
+    var PLASMA = 20;                                                         /* how fast blood plasma flows, px a second */
+    function wrapX(x) { return ((x + M) % BW + BW) % BW - M; }
+    function inBox(q, i, tt) {
+      /* each solute drifts slowly, with its shell of water, and goes with the plasma where it flows */
+      var f = q.x * .013 + q.y * .021;
+      return { k: q.k, x: wrapX(q.x + 26 * Math.sin(tt * .32 + f) + (mode === 'transport' ? PLASMA * tt : 0)), y: q.y + 18 * Math.cos(tt * .27 + f * 1.7), r: q.r, shell: true, g: 'box', id: 'b' + i, ph: i };
     }
-    function enzR(a) { return ENZ.r + 8 * Math.sin(5 * a + .3) + 5 * Math.sin(11 * a + 1.2); }
-    /* the nearest point on the cleft's edges, for water pushed into the enzyme from the cleft: [x, y, distance] */
-    function toNotch(x, y) {
-      var best = null, bd = 1e18;
-      for (var i = 0; i < NOTCH.length; i++) {
-        var a = NOTCH[i], b = NOTCH[(i + 1) % NOTCH.length], ex = b[0] - a[0], ey = b[1] - a[1];
-        var s = clamp(((x - a[0]) * ex + (y - a[1]) * ey) / (ex * ex + ey * ey)), px = a[0] + s * ex, py = a[1] + s * ey, d = (x - px) * (x - px) + (y - py) * (y - py);
-        if (d < bd) { bd = d; best = [px, py, Math.sqrt(d)]; }
+
+    /* ---- digestion: the small intestine above, its wall, and the blood below.
+       A starch chain lies in the water of the small intestine: glucose units bonded in a chain far longer than the picture. An
+       enzyme, dissolved in that water (a shell of water molecules covers it), holds the chain's last bond in its groove. A water
+       molecule (ringed) comes to the bond and is used to break it, and the last glucose unit is free. The glucose dissolves (a
+       shell of water molecules forms round it), moves to the wall, crosses it (there is no water inside the wall) and dissolves
+       again in the blood, which carries it. The enzyme moves along the chain to the next bond; after three bonds it lets go and
+       moves back, and the chain is shown whole again: a round of TD s. The glucose molecules of the rounds before are still on
+       their way when a round begins, so the story never empties ---- */
+    var LUM = 182, WALL = 226, EY = 110, SP = 58, XE = 424, TD = 15.2, CUT = [1.8, 6, 10.2], CROSS = [476, 463, 450], VB = -32, S0 = [512, 58];
+    function unitY(j) { return EY + 4 * Math.sin(j * 1.3); }
+    function bondOf(j) { return [XE - (8 - j) * SP - SP / 2, (unitY(j) + unitY(j - 1)) / 2]; }     /* the bond between unit j and unit j - 1 */
+    /* where the enzyme is in a round: [time, place] */
+    var EK = (function () {
+      var e = [0, 1, 2].map(function (k) { var b = bondOf(8 - k); return [b[0], b[1] - 52]; });
+      return [[0, S0], [CUT[0] - 1.15, S0], [CUT[0] - .15, e[0]], [CUT[0] + .9, e[0]], [CUT[0] + 1.9, e[1]], [CUT[1] + .9, e[1]], [CUT[1] + 1.9, e[2]],
+              [CUT[2] + 1.4, e[2]], [CUT[2] + 2.4, [e[2][0] + 40, 54]], [14.2, S0], [TD, S0]];
+    })();
+    function enzymeAt(tau) {
+      for (var i = 1; i < EK.length; i++) if (tau <= EK[i][0]) {
+        var a = EK[i - 1], b = EK[i], f = ease((tau - a[0]) / Math.max(.001, b[0] - a[0]));
+        return { x: lerp(a[1][0], b[1][0], f) + 1.6 * Math.sin(tau * 1.1), y: lerp(a[1][1], b[1][1], f) + 1.2 * Math.cos(tau * .9), rot: .04 * Math.sin(tau * .7), on: tau >= CUT[0] - .15 && tau < CUT[2] + 1.4 };
+      }
+      return { x: S0[0], y: S0[1], rot: 0, on: false };
+    }
+    /* the enzyme: a protein, round and lumpy, with a groove that holds a bond of the chain */
+    function enzR(en, a) {
+      var b = a - en.rot, da = Math.atan2(Math.sin(b - Math.PI / 2), Math.cos(b - Math.PI / 2)), notch = Math.max(0, 1 - Math.pow(da / .62, 2));
+      return 50 * (1 + .05 * Math.sin(5 * b + .4) + .03 * Math.sin(9 * b)) - 24 * Math.pow(notch, .6);
+    }
+    function inEnzyme(en, x, y, pad) { var dx = x - en.x, dy = y - en.y; return dx * dx + dy * dy < Math.pow(enzR(en, Math.atan2(dy, dx)) + pad, 2); }
+    /* the chain: unit 8 - k is freed at cut k; when the enzyme has gone back the chain is shown whole again */
+    function chainAt(tau) {
+      var out = [], back = tau >= 14.2 ? ease((tau - 14.2) / .8) : 0;
+      for (var j = -2; j <= 8; j++) {
+        var k = 8 - j, al = 1;
+        if (k <= 2 && tau >= CUT[k] + .35) al = back;
+        if (al > 0) out.push({ k: 'glucose', x: XE - k * SP, y: unitY(j), r: 27, shell: false, g: 'L', j: j, al: al, id: 'u' + j });
+      }
+      return out;
+    }
+    /* a freed glucose molecule, a s after it was freed: it dissolves in the small intestine, crosses the wall, and the blood carries it */
+    function freedPath(k, a) {
+      var x0 = XE - k * SP, y0 = unitY(8 - k), X = CROSS[k], s, x, y, g = 'L';
+      if (a < 3.4) { s = ease(a / 3.4); x = lerp(x0, X, s) + 30 * Math.sin(Math.PI * s); y = lerp(y0, 150, s); }
+      else if (a < 6.4) { s = ease((a - 3.4) / 3); x = X + 6 * s; y = lerp(150, 262, s); g = y < 166 ? 'L' : y > 242 ? 'B' : null; }
+      else { x = X + 6 + VB * (a - 6.4); y = lerp(262, 274, ease((a - 6.4) / 1.4)) + 3 * Math.sin(a * .9 + k); g = 'B'; }
+      return { k: 'glucose', x: x, y: y, r: 34, shell: g !== null, g: g, a: a };
+    }
+    function digestAt(tt) {
+      var tau = (((tt - t0) % TD) + TD) % TD, round = Math.floor((tt - t0) / TD), free = [], cut = -1, k, n;
+      for (n = 3 * round + 2; n >= 3 * round - 9; n--) {
+        k = ((n % 3) + 3) % 3;
+        var a = tt - (t0 + Math.floor(n / 3) * TD + CUT[k] + .35);
+        if (a < 0 || a > 24) continue;
+        var f = freedPath(k, a); f.id = 'f' + n; f.ph = n;
+        if (f.x > -70 && f.x < W + 70) free.push(f);
+      }
+      for (k = 0; k < 3; k++) if (tau >= CUT[k] - .9 && tau < CUT[k] + .35) cut = k;
+      var broken = {};
+      for (k = 0; k < 3; k++) if (tau >= CUT[k] && tau < 14.2) broken[8 - k] = true;
+      return { tau: tau, round: round, chain: chainAt(tau), enz: enzymeAt(tau), free: free, cut: cut, broken: broken, bond: cut >= 0 ? bondOf(8 - cut) : null,
+               flash: cut >= 0 && tau >= CUT[cut] - .05 ? Math.sin(clamp((tau - CUT[cut] + .05) / .4) * Math.PI) : 0 };
+    }
+    /* with Reduce motion, one still holds the whole story (memory animations-wait-for-the-reader): two units already freed, the
+       enzyme on the next bond with the water molecule that will break it, one glucose dissolved in the small intestine, one
+       crossing the wall and one carried by the blood */
+    function digestStill() {
+      var b = bondOf(6), free = [freedPath(1, 1.8), freedPath(0, 4.9), freedPath(2, 15)];
+      free.forEach(function (f, i) { f.id = 's' + i; f.ph = i; });
+      return { tau: 9, round: 0, chain: chainAt(9), enz: { x: b[0], y: b[1] - 52, rot: 0, on: true }, free: free, cut: 2, broken: { 8: true, 7: true }, bond: b, flash: 0 };
+    }
+    function digest() { return still() ? digestStill() : digestAt(t); }
+
+    /* ---- excretion (u 54): a kidney, the blood vessel that brings blood to it, the ureter, the bladder and the urethra.
+       Blood flows into the kidney with urea dissolved in its water. The kidney removes urea and excess water from the blood:
+       urine, urea dissolved in water, flows down the ureter into the bladder, which stores it. Every TE s the urethra opens and
+       urine leaves the body, with the urea dissolved in it. Each tube's two ends are hidden (above the picture, in the kidney,
+       behind the bladder), so the water that flows out at one end comes in again at the other; the water that leaves through
+       the urethra comes in again where the ureter enters the bladder ---- */
+    var TE = 14, VA = 45, VU = 16, HW = 27, KID = { x: 92, y: 156, rx: 60, ry: 96 }, BLD = { x: 353, y: 151, w: 190, h: 142, r: 31 }, UX = 448, JY = 246;
+    var ARR = [.6, 7.6], ROW0 = [[400, 186], [498, 182]], ROW1 = [[420, 252], [486, 258]], GATE = [448, 284], URINE = 26;      /* URINE: px a second down the urethra */
+    function cubic(a, b, c2, d, n, out) {
+      for (var i = out.length ? 1 : 0; i <= n; i++) {
+        var s = i / n, m = 1 - s;
+        out.push([m * m * m * a[0] + 3 * m * m * s * b[0] + 3 * m * s * s * c2[0] + s * s * s * d[0], m * m * m * a[1] + 3 * m * m * s * b[1] + 3 * m * s * s * c2[1] + s * s * s * d[1]]);
+      }
+      return out;
+    }
+    function line(a, d, n, out) { return cubic(a, [lerp(a[0], d[0], 1 / 3), lerp(a[1], d[1], 1 / 3)], [lerp(a[0], d[0], 2 / 3), lerp(a[1], d[1], 2 / 3)], d, n, out); }
+    /* a tube's centre line, every 2 px of its length: where it is, which way it runs (tx, ty) and across it (nx, ny) */
+    function tubeOf(P) {
+      var len = [0], i, j = 1;
+      for (i = 1; i < P.length; i++) len.push(len[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+      var T = { x: [], y: [], tx: [], ty: [], nx: [], ny: [], ds: 2, L: len[len.length - 1] };
+      for (var s = 0; s <= T.L; s += 2) {
+        while (j < P.length - 1 && len[j] < s) j++;
+        var f = (s - len[j - 1]) / ((len[j] - len[j - 1]) || 1), dx = P[j][0] - P[j - 1][0], dy = P[j][1] - P[j - 1][1], d = Math.hypot(dx, dy) || 1;
+        T.x.push(lerp(P[j - 1][0], P[j][0], f)); T.y.push(lerp(P[j - 1][1], P[j][1], f)); T.tx.push(dx / d); T.ty.push(dy / d); T.nx.push(-dy / d); T.ny.push(dx / d);
+      }
+      T.n = T.x.length;
+      return T;
+    }
+    var ART = tubeOf(line([150, 112], [96, 132], 6, cubic([300, -40], [260, 40], [210, 90.7], [150, 112], 40, line([318, -76], [300, -40], 4, []))));
+    var URE = tubeOf(cubic([148, 200], [230, 206], [280, 236], [372, 246], 40, line([94, 196], [148, 200], 6, [])));
+    function tubeAt(T, s, d) { var i = lim(Math.round(s / T.ds), 0, T.n - 1), e = s - i * T.ds; return [T.x[i] + T.tx[i] * e + T.nx[i] * d, T.y[i] + T.ty[i] * e + T.ny[i] * d]; }
+    function sAt(T, x) { for (var i = 0; i < T.n; i++) if (T.x[i] >= x) return i * T.ds; return T.L; }
+    var sK = sAt(URE, 100), sJ = sAt(URE, 336), sA = ART.L - 30, tauA = sA / VA, tauU = (sJ - sK) / VU;
+    function onTube(T, p) {
+      for (var it = 0; it < 2; it++) { var i0 = lim(Math.round(p.s / T.ds), 0, T.n - 1); p.s += (p.x - T.x[i0]) * T.tx[i0] + (p.y - T.y[i0]) * T.ty[i0]; }
+      var i = lim(Math.round(p.s / T.ds), 0, T.n - 1), d = (p.x - T.x[i]) * T.nx[i] + (p.y - T.y[i]) * T.ny[i];
+      if (p.s >= T.L) p.s -= T.L; else if (p.s < 0) p.s += T.L;
+      var q = tubeAt(T, p.s, lim(d, -HW, HW)); p.x = q[0]; p.y = q[1];
+    }
+    function tauE() { return (((t - t0) % TE) + TE) % TE; }
+    /* the urethra: shut, open while urine leaves (0 to 1); Q, how fast urine flows through the bladder to it (px² a second) */
+    function urethra() { var e = tauE(); return mode !== 'excretion' ? 0 : ease((e - 8.6) / .3) * (1 - ease((e - 13.7) / .3)); }
+    function flowQ() { var e = tauE(); return 2400 * ease((e - 8.8) / .5) * (1 - ease((e - 13) / .5)); }
+    function sink(x, y, Q) {
+      /* urine flows to the urethra (the water that leaves is put back where the ureter enters the bladder, `roomAtJ`) */
+      var ox = x - UX, oy = y - (BLD.y + BLD.h + 4), o2 = ox * ox + oy * oy + 80;
+      return [-Q / Math.PI * ox / o2, -Q / Math.PI * oy / o2];
+    }
+    function inBladder(x, y, m) {
+      var x0 = BLD.x + m, x1 = BLD.x + BLD.w - m, y0 = BLD.y + m, y1 = BLD.y + BLD.h - m, r = BLD.r - m;
+      if (x < x0 || x > x1 || y < y0 || y > y1) return false;
+      return Math.hypot(x - lim(x, x0 + r, x1 - r), y - lim(y, y0 + r, y1 - r)) <= r;
+    }
+    function inKidney(x, y) {
+      var a = Math.atan2((y - KID.y) / KID.ry, (x - KID.x) / KID.rx), n2 = Math.max(0, 1 - Math.pow(a / .55, 2)), rx = KID.rx - 24 * Math.sqrt(n2), ry = KID.ry - 10 * Math.sqrt(n2);
+      return Math.pow((x - KID.x) / rx, 2) + Math.pow((y - KID.y) / ry, 2) < 1;
+    }
+    /* urea molecule n (two each round): in the blood, in the kidney (hidden), down the ureter, stored in the bladder, then out */
+    function ureaOf(n, tt) {
+      var j = ((n % 2) + 2) % 2, rd = Math.floor(n / 2), A = t0 + rd * TE + ARR[j], w = A - tauU, kk = w - .9, b = kk - tauA, E1 = t0 + rd * TE + 9.6, E2 = E1 + TE, q, g = 'V', f;
+      if (tt < b) return null;
+      if (tt < kk) { q = tubeAt(ART, (tt - b) * VA, 6 * Math.sin(n * 1.7 + tt * .8)); g = 'A'; f = lim(Math.round((tt - b) * VA / 2), 0, ART.n - 1); q.push(ART.tx[f] * VA / 60, ART.ty[f] * VA / 60); }
+      else if (tt < w) return { hid: true, x: KID.x, y: KID.y, k: 'urea' };
+      else if (tt < A) { q = tubeAt(URE, sK + (tt - w) * VU, 5 * Math.sin(n * 2.3 + tt * .7)); g = 'U'; f = lim(Math.round((sK + (tt - w) * VU) / 2), 0, URE.n - 1); q.push(URE.tx[f] * VU / 60, URE.ty[f] * VU / 60); }
+      else {
+        var p0 = tubeAt(URE, sJ, 0), r0 = ROW0[j], r1 = ROW1[j], go = E2 - .7 + 1.6 * j;
+        if (tt < A + 1.6) { f = ease((tt - A) / 1.6); q = [lerp(p0[0], r0[0], f), lerp(p0[1], r0[1], f)]; if (f < .3) g = null; }
+        else if (tt < E1 + 1.6) q = r0;
+        else if (tt < E1 + 3.4) { f = ease((tt - E1 - 1.6) / 1.8); q = [lerp(r0[0], r1[0], f), lerp(r0[1], r1[1], f)]; }
+        else if (tt < go) q = r1;
+        else if (tt < go + 1.2) { f = ease((tt - go) / 1.2); q = [lerp(r1[0], GATE[0], f), lerp(r1[1], GATE[1], f)]; }
+        else { q = [GATE[0], GATE[1] + URINE * (tt - go - 1.2)]; if (q[1] > H + 40) return null; }
+        q = [q[0] + 3 * Math.sin(tt * .8 + n), q[1] + 3 * Math.cos(tt * .7 + n * 1.3)];
+      }
+      return { k: 'urea', x: q[0], y: q[1], r: 18, shell: g !== null, g: g, id: 'e' + n, ph: n, fx: q[2] || 0, fy: q[3] || 0 };
+    }
+    function excrete() {
+      var rd = Math.floor((t - t0) / TE), out = [];
+      for (var n = 2 * rd + 6; n >= 2 * rd - 6; n--) { var q = ureaOf(n, t); if (q) out.push(q); }
+      return out;
+    }
+
+    /* ---- the water molecules: g, the liquid each one is in ('box'; the small intestine 'L' and the blood 'B'; the blood
+       vessel 'A', the ureter 'U' and the bladder 'V'); s, how far along its tube; fix, held where the story puts it (the
+       molecule that is used to break a bond) ---- */
+    var NN = 0, CELL = 40, COLS = Math.ceil(BW / CELL) + 1, ROWS = Math.ceil(BH / CELL) + 1, pool = [], N0 = {}, S0r = {};
+    var head = new Int32Array(COLS * ROWS), next = new Int32Array(1200);
+    /* every liquid holds as many water molecules as the box of a solution does for its size (400 in it): no gaps, none on
+       top of each other. A liquid whose dissolved particles come and go keeps that: as a particle leaves, a water molecule
+       comes in where nobody sees it (above or below the picture, at a tube's hidden end, where the ureter enters the bladder),
+       and as one comes in, a water molecule leaves there (the bladder's leave through the urethra). Without this the room a
+       freed glucose unit or a passing urea molecule left stayed empty (10 Dec 2026, first build) */
+    var AREA = BW * BH / 400, RES = { digestion: ['L', 'B'], excretion: ['A', 'U', 'V'] };
+    /* the water of the blood a little closer (.86 of the room each) and of the small intestine closer still (.8), so that
+       their many moving particles leave no gap */
+    var GUT = .86;
+    function mk(x, y, g, s) { return { x: x, y: y, a: rnd() * TAU, w: (rnd() - .5) * 1.5, r: rnd() < .5 ? .87 : 1.13, go: 0, gx: 0, gy: 0, come: 0, to: '', g: g, s: s || 0, fix: false, ring: null, sc: 1, fade: 1, out: false }; }
+    function seed(m) {
+      var out = [];
+      function hex(x0, x1, y0, y1, g, dx, ok, dy) {
+        for (var row = 0, y = y0; y <= y1; row++, y += dy)
+          for (var x = x0 + (row % 2) * dx / 2; x <= x1; x += dx) { var px = x + (rnd() - .5) * 3, py = y + (rnd() - .5) * 3; if (ok(px, py)) out.push(mk(px, py, g)); }
+      }
+      var a = AREA * K * K, sp = Math.sqrt(a / .866);
+      if (m === 'digestion') {
+        var st = digest(), sols = st.chain.concat(st.free), aL = a * GUT, dl = BW / Math.round(BW / Math.sqrt(aL / .866)), aG = a * GUT * .93, dg = BW / Math.round(BW / Math.sqrt(aG / .866));
+        var clear = function (x, y) { return !inEnzyme(st.enz, x, y, 12) && !sols.some(function (q) { return Math.hypot(x - q.x, y - q.y) < q.r + 13; }); };
+        hex(-M, W + M - dg * .75, -12, LUM - 10, 'L', dg, clear, aG / dg);
+        hex(-M, W + M - dl * .75, WALL + 11, H + M - 2, 'B', dl, clear, aL / dl);
+      } else if (m === 'excretion') {
+        /* a tube in four lanes along it, each molecule's place in a lane between those of the lanes beside it */
+        [['A', ART], ['U', URE]].forEach(function (z) {
+          var step = 4 * a / (2 * HW + 24 * K);
+          for (var l = 0; l < 4; l++) for (var s = l % 2 ? step / 2 : 0; s < z[1].L; s += step) { var d = -HW + l * 2 * HW / 3, q = tubeAt(z[1], s, d); out.push(mk(q[0], q[1], z[0], s)); }
+        });
+        hex(BLD.x + 10, BLD.x + BLD.w - 10, BLD.y + 10, BLD.y + BLD.h - 10, 'V', sp, function (x, y) { return inBladder(x, y, 10); }, a / sp);
+      } else for (var i = 0; i < 400; i++) out.push(mk(rnd() * BW - M, rnd() * BH - M, 'box'));
+      pts = out; NN = out.length; pool = []; ringKey = ''; ringP = null; last = {}; prev = {};
+      N0 = counts(); S0r = areas(solutes());
+    }
+    function areas(list) { var S = {}; list.forEach(function (q) { if (q.g) { var R = q.r + 13 * K; S[q.g] = (S[q.g] || 0) + Math.PI * R * R * (q.al == null ? 1 : q.al); } }); return S; }
+    function counts() { var n = {}; for (var i = 0; i < NN; i++) if (!pts[i].dying) n[pts[i].g] = (n[pts[i].g] || 0) + 1; return n; }
+    /* the small intestine is too wide to fill from its edge (the water put above the picture stayed there): a molecule comes
+       into the emptiest place of the water in view, faint at first, and one leaves where the water is most crowded, fading.
+       emptiest gives that place and how far it is from the nearest molecule */
+    function emptiest(least, g) {
+      g = g || 'L';
+      var bl = g === 'V', st = bl ? null : digest(), sols = bl ? excrete().filter(function (q) { return !q.hid; }) : st.chain.concat(st.free), best = null, bd = D0 * (least || .8);
+      var x0 = bl ? BLD.x + 12 : 10, x1 = bl ? BLD.x + BLD.w - 12 : W - 10, y0 = bl ? BLD.y + 12 : g === 'B' ? WALL + 14 : 10, y1 = bl ? BLD.y + BLD.h - 12 : g === 'B' ? H - 10 : LUM - 14;
+      for (var k = 0; k < 64; k++) {
+        var x = x0 + rnd() * (x1 - x0), y = y0 + rnd() * (y1 - y0), d = 1e9, i;
+        if ((bl && !inBladder(x, y, 12)) || (g === 'L' && inEnzyme(st.enz, x, y, 14)) || sols.some(function (q) { return Math.hypot(x - q.x, y - q.y) < q.r + 13 * K; })) continue;
+        for (i = 0; i < NN && d > bd; i++) { var p = pts[i]; if (p.g === g) d = Math.min(d, Math.hypot(p.x - x, p.y - y)); }
+        if (d > bd) { bd = d; best = [x, y, d]; }
       }
       return best;
     }
-    function digest(tt) {
-      var k = Math.floor(tt / CUT), ph = tt / CUT - k, adv = ease(clamp(ph / .32)), cutDone = ph >= .5;
-      var rings = [], pairs = [], j, x;
-      /* the chain: unit 0 lies at the back of the cleft once the chain has moved in */
-      var x0 = GX - 2 * SP * (1 - adv);
-      for (j = cutDone ? 2 : 0; j < 16; j++) {
-        x = x0 - j * SP;
-        if (x < -M - 30) break;
-        rings.push({ k: 'glucose', x: x, y: GY + clamp((392 - x) / 200) * 14 * Math.sin(x * .021 + tt * .45), r: 30, shell: false, starch: true, j: j });
+    function crowded(g) {
+      var best = -1, bn = 1, r2 = D0 * D0 * .72;
+      g = g || 'L';
+      for (var i = 0; i < NN; i++) {
+        var p = pts[i]; if (p.g !== g || p.fix || p.dying || p.fade < 1) continue;
+        var n = 0;
+        for (var j = 0; j < NN; j++) { var q = pts[j]; if (q !== p && q.g === g) { var dx = q.x - p.x, dy = q.y - p.y; if (dx * dx + dy * dy < r2) n++; } }
+        if (n > bn) { bn = n; best = i; }
       }
-      /* the maltose molecules: the newest leaves the cleft through its open lower side, the older ones drift away, dissolved */
-      for (var m = 0; m < KEEP; m++) {
-        var age = tt - ((k - m) * CUT + .5 * CUT);
-        if (k - m < 0 || age < 0) continue;
-        var e = ease(clamp(age / 1.8)), cx = GX - SP / 2, cy = GY;
-        if (e < .5) cy = GY + 64 * ease(e / .5);
-        else { var f = ease((e - .5) / .5); cx = lerp(GX - SP / 2, 404, f); cy = lerp(GY + 64, GY + 112, f); }
-        /* out of the cleft, each one drifts away on its own path, so the newer ones never land on the older ones */
-        var drift = Math.max(0, age - 1.8), K = k - m, phi = -.15 + .6 * (Math.sin(K * 2.3) + 1) / 2;
-        cx -= 26 * Math.cos(phi) * drift; cy += 26 * Math.sin(phi) * drift + 6 * Math.sin(drift * .6 + K);
-        if (cx < -M - 60 || cy > H + M + 40) continue;
-        /* it dissolves once it is out of the enzyme: water molecules gather round it there (a shell that formed in the cleft
-           would carry the cleft's water out with it) */
-        var ang = lerp(0, .5, e) + .12 * Math.sin(drift * .5 + K), dx = Math.cos(ang) * SP / 2, dy = Math.sin(ang) * SP / 2, free = age > 1.65;
-        var a1 = { k: 'glucose', x: cx - dx, y: cy - dy, r: 30, shell: free, ang: ang }, a2 = { k: 'glucose', x: cx + dx, y: cy + dy, r: 30, shell: free, ang: ang };
-        rings.push(a1, a2);
-        pairs.push({ a: a1, b: a2, x: cx, y: cy, age: age, free: free });
+      return best;
+    }
+    function add(g) {
+      var p = pool.pop() || mk(0, 0, g), q;
+      p.g = g; p.fix = false; p.ring = null; p.sc = 1; p.go = 0; p.come = 0; p.fade = 1; p.out = false; p.dying = false;
+      if (g === 'L') { var e = emptiest(); if (e) { p.x = e[0]; p.y = e[1]; p.fade = 0; } else { p.x = rnd() * BW - M; p.y = -12 + rnd() * 2; } }
+      else if (g === 'B') { p.x = rnd() * BW - M; p.y = H + M - 4 - rnd() * 8; }
+      else if (g === 'A' || g === 'U') { p.s = 3 + rnd() * 12; q = tubeAt(g === 'A' ? ART : URE, p.s, (rnd() - .5) * 2 * HW); p.x = q[0]; p.y = q[1]; }
+      else if (!roomAtJ(p)) { pool.push(p); return; }
+      pts.push(p); NN = pts.length;
+    }
+    function drop(i) { var p = pts[i]; pts[i] = pts[NN - 1]; pts.pop(); NN = pts.length; p.out = false; p.dying = false; pool.push(p); }
+    /* the molecule of liquid g furthest out of sight (not one already fading in or out), or -1 */
+    function hidden(g) {
+      var best = -1, bv = 0;
+      for (var i = 0; i < NN; i++) {
+        var p = pts[i]; if (p.g !== g || p.fix || p.dying || p.fade < 1) continue;
+        var v = g === 'L' ? p.y + 6 : g === 'B' ? H + 6 - p.y : g === 'A' ? p.s - 30 : g === 'U' ? p.s - 18 : 1;
+        if (v < bv) { bv = v; best = i; }
       }
-      return { rings: rings, pairs: pairs, flash: ph >= .32 && ph < .5 ? Math.sin((ph - .32) / .18 * Math.PI) : 0, cutX: x0 - 1.5 * SP };
+      return best;
     }
-    function solutes() {
-      if (mode === 'digestion') return digest(t - t0).rings;
-      return SOL[mode].map(function (q) { var p = at(q, t); return { k: q.k, x: p[0], y: p[1], r: q.r, shell: true }; });
+    var beat = 0;
+    function regulate(list) {
+      var rs = RES[mode]; if (!rs) return;
+      /* while a gap wider than a molecule shows in the small intestine, the blood or the bladder, water moves to it from where
+         that liquid is most crowded; a hole a whole molecule wide takes its molecule from out of sight (above the small
+         intestine, below the blood), as the liquid round it would flow in. In digestion each step looks at one of its two
+         liquids (10 Dec 2026: with one look every fourth step, a hole up to two and a half molecules wide stayed open for about
+         a second after each cut and where glucose leaves the wall; one and a half at most now) */
+      if (mode === 'digestion' || (mode === 'excretion' && ++beat % 2 === 0)) {
+        if (mode === 'digestion') beat++;
+        var lq = mode === 'excretion' ? 'V' : beat % 2 ? 'L' : 'B', gap = emptiest(.75, lq), cr = -1;
+        if (gap && lq !== 'V' && gap[2] > D0 * .9) cr = hidden(lq);
+        if (gap && cr < 0) cr = crowded(lq);
+        if (cr >= 0) { pts[cr].dying = true; var nw = pool.pop() || mk(0, 0, lq); nw.g = lq; nw.fix = false; nw.ring = null; nw.sc = 1; nw.go = 0; nw.come = 0; nw.out = false; nw.dying = false; nw.x = gap[0]; nw.y = gap[1]; nw.fade = 0; pts.push(nw); NN = pts.length; }
+      }
+      var S = areas(list), n = counts();
+      rs.forEach(function (g) {
+        var a = AREA * K * K * (g === 'L' ? GUT * .93 : g === 'B' ? GUT : 1), d = Math.round(N0[g] + ((S0r[g] || 0) - (S[g] || 0)) / a) - (n[g] || 0);
+        if (d > 0) add(g);
+        else if (d < 0 && g === 'L') { var c = crowded(), i = c >= 0 ? c : hidden(g); if (c >= 0) pts[c].dying = true; else if (i >= 0) drop(i); }
+        else if (d < 0 && g !== 'V') { var h = hidden(g); if (h >= 0) drop(h); }
+      });
     }
-    /* the enzyme takes a quarter of the picture, so a quarter of the water molecules are out of play while it is there */
-    function inEnzyme(x, y, pad) {
-      var dx = x - ENZ.x, dy = y - ENZ.y;
-      return dx * dx + dy * dy < Math.pow(enzR(Math.atan2(dy, dx)) + pad, 2) && !inPoly(NOTCH, x, y);
+    /* urine comes into the bladder where the ureter enters it: a molecule is put there only where there is room */
+    function roomAtJ(p) {
+      var best = null, bd = 0;
+      [-20, -7, 7, 20].forEach(function (dy) {
+        var x = BLD.x + 11, y = JY + dy, d = 1e9;
+        for (var i = 0; i < NN; i++) { var q = pts[i]; if (q.g === 'V') d = Math.min(d, Math.hypot(q.x - x, q.y - y)); }
+        if (d > bd) { bd = d; best = [x, y]; }
+      });
+      if (bd < D0 * .62) return false;
+      p.x = best[0]; p.y = best[1]; p.fade = 0;
+      return true;
     }
-
-    /* liquid water has no pattern (a regular pattern is ice): the molecules touch, push each other and slide past each
-       other, so each molecule's neighbours change */
-    var N = 322, NN = N, COLS = Math.ceil(BW / D0) + 1, ROWS = Math.ceil(BH / D0) + 1;
-    var head = new Int32Array(COLS * ROWS), next = new Int32Array(N);
-    for (var j = 0; j < N; j++) pts.push({ x: rnd() * BW - M, y: rnd() * BH - M, a: rnd() * TAU, s: (rnd() - .5) * 1.5, go: 0, gx: 0, gy: 0, come: 0, to: -1 });
+    function keep(p) {
+      var g = p.g;
+      if (g === 'A') onTube(ART, p);
+      else if (g === 'U') onTube(URE, p);
+      else if (g === 'V') {
+        var x0 = BLD.x + 10, x1 = BLD.x + BLD.w - 10, y0 = BLD.y + 10, y1 = BLD.y + BLD.h - 10, r = BLD.r - 10, hw = 20 * urethra() - 9;
+        /* in the urethra (or going into it while it is open): down it, and out of the body */
+        if (p.y > y1 + 6 || (hw > 0 && p.y > y1 - 8 && Math.abs(p.x - UX) < hw + 6)) { p.x = lim(p.x, UX - Math.max(0, hw), UX + Math.max(0, hw)); if (p.y > H + 24) p.out = true; return; }
+        p.x = lim(p.x, x0, x1); p.y = lim(p.y, y0, y1);
+        var cx = lim(p.x, x0 + r, x1 - r), cy = lim(p.y, y0 + r, y1 - r), dx = p.x - cx, dy = p.y - cy, d = Math.hypot(dx, dy);
+        if (d > r) { p.x = cx + dx / d * r; p.y = cy + dy / d * r; }
+      } else {
+        if (p.x < -M) p.x += BW; else if (p.x >= W + M) p.x -= BW;
+        if (g === 'L') p.y = lim(p.y, -13, LUM - 11);
+        else if (g === 'B') p.y = lim(p.y, WALL + 11, H + M - 2);
+        else if (p.y < -M) p.y += BH; else if (p.y >= H + M) p.y -= BH;
+      }
+    }
+    /* each molecule's own step: it jiggles, turns, and goes with its liquid where the liquid flows */
+    function move(p, jit) {
+      p.x += (rnd() - .5) * jit * K; p.y += (rnd() - .5) * jit * K; p.a += p.w / 60;
+      if (p.g === 'box') { if (mode === 'transport') p.x += PLASMA / 60; }
+      else if (p.g === 'B') p.x += VB / 60;
+      else if (p.g === 'A' || p.g === 'U') { var T = p.g === 'A' ? ART : URE, v = p.g === 'A' ? VA : VU, i = lim(Math.round(p.s / T.ds), 0, T.n - 1); p.x += T.tx[i] * v / 60; p.y += T.ty[i] * v / 60; }
+      else if (p.g === 'V') {
+        /* down the urethra: fastest in the middle, slowest beside its wall, as in any tube */
+        if (p.y > BLD.y + BLD.h - 18 && Math.abs(p.x - UX) < 12 && urethra() > .5 || p.y > BLD.y + BLD.h - 6) p.y += URINE * Math.max(.3, 1 - Math.pow((p.x - UX) / 11, 2)) / 60;
+        else { var Q = flowQ(); if (Q > 0) { var f = sink(p.x, p.y, Q); p.x += f[0] / 60; p.y += f[1] / 60; } }
+      }
+      if (p.dying) { p.fade -= 1 / 24; if (p.fade <= 0) p.out = true; }
+      else if (p.fade < 1) p.fade = Math.min(1, p.fade + 1 / 30);
+    }
     /* The water of a shell is not held there for good (Daniel, 9 Dec 2026: "show that random movement of water is being
        surrounding a particle, then moving out of the surrounding of that particle, so that the students don't think that water
        basically fully binds the particles"). About once a second (SWAP s), staggered from particle to particle, one molecule
        of each shell moves out into the water round it (`go` steps), and a molecule from outside, to one side of it, is drawn
        in (`come` steps) to take a place in the shell */
-    var SWAP = 1.2, last = {};
+    var SWAP = 1.2, last = {}, ringKey = '', ringP = null, prev = {};
+    /* A particle that moves through the water does not leave a hole behind it: the water it pushes ahead flows round its
+       sides and fills the room behind it, as a liquid does round a moving body (the flow round a cylinder, R²/r² of its
+       movement through the water). Only in the two places whose particles travel (digestion, excretion) */
+    function wake(id, x, y, fx, fy, R, g) {
+      var pv = prev[id], ux = 0, uy = 0;
+      prev[id] = [x, y];
+      if (!pv) return;
+      ux = x - pv[0] - fx; uy = y - pv[1] - fy;
+      var um = Math.hypot(ux, uy); if (um < .02 || um > 12) return;
+      if (um > 4) { ux *= 4 / um; uy *= 4 / um; }
+      var far = R + 64 * K;
+      for (var n = 0; n < NN; n++) {
+        var m = pts[n]; if (m.fix || (g && m.g !== g)) continue;
+        var ex = m.x - x, ey = m.y - y; if (ex > far || ex < -far || ey > far || ey < -far) continue;
+        var e = Math.sqrt(ex * ex + ey * ey); if (e < R * .8 || e > far) continue;
+        var k = R * R / (e * e), dot = (ux * ex + uy * ey) / e;
+        m.x += k * (2 * dot * ex / e - ux); m.y += k * (2 * dot * ey / e - uy);
+      }
+    }
     /* where each particle's drawn edge is, from its middle [px at u 72]: a dotted line starts there */
     var EDGE = { glucose: 27, urea: 23, mg: 9 };
-    function swap(sol, R, si) {
+    function swap(sol, R) {
       var a0 = rnd() * TAU, best = -1, bd = 9, near = -1, nd = 1e9, n, m, ex, ey, e, da;
       for (n = 0; n < NN; n++) {
-        m = pts[n]; ex = m.x - sol.x; ey = m.y - sol.y; e = Math.sqrt(ex * ex + ey * ey);
-        if (m.go > 0 || m.come > 0) continue;
+        m = pts[n]; if (m.g !== sol.g || m.fix || m.go > 0 || m.come > 0) continue;
+        ex = m.x - sol.x; ey = m.y - sol.y; e = Math.sqrt(ex * ex + ey * ey);
         da = Math.abs(((Math.atan2(ey, ex) - a0) % TAU + TAU + Math.PI) % TAU - Math.PI);
-        if (e < R + 7) { if (da < bd) { bd = da; best = n; } }
-        else if (e > R + 15 && e < R + 70 && da > .5 && da < 1.4 && e < nd) { nd = e; near = n; }
+        if (e < R + 7 * K) { if (da < bd) { bd = da; best = n; } }
+        else if (e > R + 15 * K && e < R + 70 * K && da > .5 && da < 1.4 && e < nd) { nd = e; near = n; }
       }
-      if (best >= 0) { m = pts[best]; ex = m.x - sol.x; ey = m.y - sol.y; e = Math.sqrt(ex * ex + ey * ey) || 1; m.go = 42; m.gx = ex / e * 1.05; m.gy = ey / e * 1.05; }
-      if (near >= 0) { pts[near].come = 60; pts[near].to = si; }
+      if (best >= 0) { m = pts[best]; ex = m.x - sol.x; ey = m.y - sol.y; e = Math.sqrt(ex * ex + ey * ey) || 1; m.go = 42; m.gx = ex / e * 1.05 * K; m.gy = ey / e * 1.05 * K; }
+      if (near >= 0) { pts[near].come = 60; pts[near].to = sol.id; }
+    }
+    function solutes() {
+      if (mode === 'digestion') { var st = digest(); return st.chain.concat(st.free); }
+      if (mode === 'excretion') return excrete().filter(function (q) { return !q.hid; });
+      return SOL[mode].map(function (q, i) { return inBox(q, i, t); });
+    }
+    /* the water molecule that breaks the bond: the one nearest the bond is drawn to it while the enzyme holds the bond, and is
+       used there (it becomes part of the two glucose ends); another molecule of the gut's water comes in above the picture */
+    function ringStep(st) {
+      if (st.cut < 0 || still()) { if (ringP && !still()) { ringP.fix = false; ringP.ring = null; ringP.sc = 1; ringP.out = true; ringP = null; } return; }
+      var key = st.round + ':' + st.cut, tx = st.bond[0], ty = st.bond[1] + 28;
+      if (ringKey !== key) {
+        if (ringP) { ringP.fix = false; ringP.ring = null; ringP.sc = 1; }
+        ringKey = key; ringP = null;
+        var bd = 1e9;
+        for (var i = 0; i < NN; i++) { var p = pts[i]; if (p.g !== 'L' || p.y < ty - 6) continue; var d = Math.hypot(p.x - tx - 14, p.y - ty - 20); if (d < bd) { bd = d; ringP = p; } }
+        if (ringP) { ringP.fix = true; ringP.ring = { x: ringP.x, y: ringP.y }; ringP.go = 0; ringP.come = 0; }
+      }
+      if (!ringP) return;
+      var f = (st.tau - (CUT[st.cut] - .9)) / .9;
+      if (f < 1) { var e = ease(f); ringP.x = lerp(ringP.ring.x, tx, e); ringP.y = lerp(ringP.ring.y, ty, e); ringP.sc = 1; }
+      else { var g = clamp((st.tau - CUT[st.cut]) / .35); ringP.x = tx; ringP.y = lerp(ty, st.bond[1] + 8, g); ringP.sc = 1 - g; }
     }
     function jostle(jit) {
-      var list = solutes(), fl = (FLOW[mode] || 0) / 60, i, p, q;
+      var list = solutes(), st = mode === 'digestion' ? digest() : null, i, p, q;
+      if (st && jit) ringStep(st);
+      regulate(list);
       head.fill(-1);
       for (i = 0; i < NN; i++) {
         p = pts[i];
-        if (jit) { p.x += (rnd() - .5) * jit + fl; p.y += (rnd() - .5) * jit; p.a += p.s / 60; }
-        if (p.go > 0) { p.go--; p.x += p.gx; p.y += p.gy; }
+        if (!p.fix) {
+          if (jit) move(p, jit);
+          if (p.go > 0) { p.go--; p.x += p.gx; p.y += p.gy; }
+          keep(p);
+        }
         if (p.come > 0) p.come--;
-        if (p.x < -M) p.x += BW; else if (p.x >= W + M) p.x -= BW;
-        if (p.y < -M) p.y += BH; else if (p.y >= H + M) p.y -= BH;
-        var id = Math.min(COLS - 1, Math.max(0, Math.floor((p.x + M) / D0))) + Math.min(ROWS - 1, Math.max(0, Math.floor((p.y + M) / D0))) * COLS;
+        var id = lim(Math.floor((p.x + M) / CELL), 0, COLS - 1) + lim(Math.floor((p.y + M) / CELL), 0, ROWS - 1) * COLS;
         next[i] = head[id]; head[id] = i;
       }
+      /* liquid water has no pattern (a regular pattern is ice): the molecules touch, push each other and slide past each
+         other, so each molecule's neighbours change. Half the molecules keep a little more distance from the others than the
+         other half (r, .87 or 1.13; all are drawn alike): water as closely packed as this would otherwise set into a regular
+         pattern (tools/picture-truth.mjs I, 10 Dec 2026: 0.3 to 0.7 at 400 alike, 0.04 to 0.2 now) */
       for (i = 0; i < NN; i++) {
         p = pts[i];
-        var cx = Math.min(COLS - 1, Math.max(0, Math.floor((p.x + M) / D0))), cy = Math.min(ROWS - 1, Math.max(0, Math.floor((p.y + M) / D0)));
+        var cx = lim(Math.floor((p.x + M) / CELL), 0, COLS - 1), cy = lim(Math.floor((p.y + M) / CELL), 0, ROWS - 1);
         for (var yy = Math.max(0, cy - 1); yy <= Math.min(ROWS - 1, cy + 1); yy++) {
           for (var xx = Math.max(0, cx - 1); xx <= Math.min(COLS - 1, cx + 1); xx++) {
             for (var k = head[xx + yy * COLS]; k >= 0; k = next[k]) {
               if (k <= i) continue;
               q = pts[k];
-              var dx = q.x - p.x, dy = q.y - p.y, d2 = dx * dx + dy * dy;
-              if (d2 >= D0 * D0) continue;
-              var d = Math.sqrt(d2) || .01, f = (D0 - d) * .4 / d;
-              p.x -= dx * f; p.y -= dy * f; q.x += dx * f; q.y += dy * f;
+              if (q.g !== p.g) continue;
+              var dx = q.x - p.x, dy = q.y - p.y, d2 = dx * dx + dy * dy, dc = D0 * (p.r + q.r) / 2;
+              if (d2 >= dc * dc) continue;
+              var d = Math.sqrt(d2) || .01, f = (dc - d) * .4 / d;
+              if (p.fix) { q.x += 2 * dx * f; q.y += 2 * dy * f; }
+              else if (q.fix) { p.x -= 2 * dx * f; p.y -= 2 * dy * f; }
+              else { p.x -= dx * f; p.y -= dy * f; q.x += dx * f; q.y += dy * f; }
             }
           }
         }
       }
-      /* a dissolved particle pushes the water aside, and holds a shell of water molecules; starch pushes it aside only */
-      list.forEach(function (sol, si) {
-        var R = sol.r + 13, cyc = Math.floor((t + si * .43) / SWAP);
-        if (sol.shell && jit && cyc !== last[si]) { last[si] = cyc; swap(sol, R, si); }
+      /* a dissolved particle pushes the water aside and holds a shell of water molecules; starch pushes it aside only. A unit
+         of the chain that is coming back pushes the water aside little by little */
+      list.forEach(function (sol) {
+        var R = sol.r + 13 * K, cyc = Math.floor((t + sol.ph * .43) / SWAP), out = R * Math.sqrt(sol.al == null ? 1 : sol.al), reach = R + 16 * K;
+        if (jit && RES[mode]) wake(sol.id, sol.x, sol.y, sol.g === 'B' ? VB / 60 : sol.fx || 0, sol.fy || 0, R, null);
+        if (sol.shell && jit && cyc !== last[sol.id]) { last[sol.id] = cyc; swap(sol, R); }
         for (var n = 0; n < NN; n++) {
-          var m = pts[n], ex = m.x - sol.x, ey = m.y - sol.y, e = Math.sqrt(ex * ex + ey * ey) || .01;
-          if (e < R) { m.x = sol.x + ex / e * R; m.y = sol.y + ey / e * R; }
+          var m = pts[n]; if (m.fix) continue;
+          var ex = m.x - sol.x, ey = m.y - sol.y, called = sol.shell && m.come > 0 && m.to === sol.id;
+          if (!called && (ex > reach || ex < -reach || ey > reach || ey < -reach)) continue;
+          var e = Math.sqrt(ex * ex + ey * ey) || .01;
+          if (e < out) { m.x = sol.x + ex / e * out; m.y = sol.y + ey / e * out; }
           /* water is attracted to a dissolved particle, so a whole shell of molecules surrounds it; one leaving it is not held */
-          else if (sol.shell && m.go <= 0 && e < R + 15) { var pull = (e - R) * .22 / e; m.x -= ex * pull; m.y -= ey * pull; }
-          else if (sol.shell && m.come > 0 && m.to === si) { m.x -= ex / e * 1.1; m.y -= ey / e * 1.1; }
+          else if (sol.shell && m.g === sol.g && m.go <= 0 && e < R + 15 * K) { var pull = (e - R) * .22 / e; m.x -= ex * pull; m.y -= ey * pull; }
+          else if (called) { m.x -= ex / e * 1.1 * K; m.y -= ey / e * 1.1 * K; }
         }
       });
-      /* the enzyme is solid: water stays outside it, and outside its cleft's walls */
-      if (mode === 'digestion') for (i = 0; i < NN; i++) {
+      /* the enzyme is solid: water stays outside it */
+      if (st && jit) wake('enzyme', st.enz.x, st.enz.y, 0, 0, 62, 'L');
+      if (st) for (i = 0; i < NN; i++) {
         p = pts[i];
-        if (!inEnzyme(p.x, p.y, 12)) continue;
-        var ax = p.x - ENZ.x, ay = p.y - ENZ.y, aa = Math.atan2(ay, ax), rr = enzR(aa) + 12, nb = toNotch(p.x, p.y);
-        /* water pushed into the enzyme from its cleft goes back into the cleft, which is full of water too */
-        if (nb[2] + 12 < rr - Math.sqrt(ax * ax + ay * ay)) { var vl = nb[2] || .01; p.x = nb[0] + (nb[0] - p.x) / vl * 12; p.y = nb[1] + (nb[1] - p.y) / vl * 12; }
-        else { p.x = ENZ.x + Math.cos(aa) * rr; p.y = ENZ.y + Math.sin(aa) * rr; }
+        if (p.g !== 'L' || p.fix || !inEnzyme(st.enz, p.x, p.y, 12)) continue;
+        var aa = Math.atan2(p.y - st.enz.y, p.x - st.enz.x), rr = enzR(st.enz, aa) + 12;
+        p.x = st.enz.x + Math.cos(aa) * rr; p.y = st.enz.y + Math.sin(aa) * rr;
       }
+      for (i = 0; i < NN; i++) if (!pts[i].fix) keep(pts[i]);
+      for (i = NN - 1; i >= 0; i--) if (pts[i].out) drop(i);
     }
-    for (var w0 = 0; w0 < 200; w0++) jostle(1.4);                       /* it starts as a liquid */
-
-    function drawEnzyme(c) {
-      /* the protein, then the water in its cleft, then the cleft's walls (the active site) */
-      c.beginPath();
-      for (var i = 0; i <= 120; i++) { var a = i / 120 * TAU, rr = enzR(a); c[i ? 'lineTo' : 'moveTo'](ENZ.x + rr * Math.cos(a), ENZ.y + rr * Math.sin(a)); }
-      c.closePath();
-      var rg = c.createRadialGradient(ENZ.x - 110, ENZ.y - 90, 20, ENZ.x, ENZ.y, ENZ.r + 20);
-      rg.addColorStop(0, '#F4C9AB'); rg.addColorStop(1, '#C77650');
-      c.fillStyle = rg; c.fill();
-      c.strokeStyle = 'rgba(120,58,30,.8)'; c.lineWidth = 1.6; c.stroke();
-      c.save(); c.beginPath(); NOTCH.forEach(function (q, n) { c[n ? 'lineTo' : 'moveTo'](q[0], q[1]); }); c.closePath(); c.clip();
-      D.ground(c, 0, 0, W, H, C.water0, C.water1); c.restore();
-      var top = ENZ.x - Math.sqrt(Math.pow(enzR(Math.PI), 2) - Math.pow(NOTCH[0][1] - ENZ.y, 2));
-      var bot = ENZ.x - Math.sqrt(Math.pow(enzR(Math.PI), 2) - Math.pow(NOTCH[4][1] - ENZ.y, 2));
-      c.strokeStyle = 'rgba(150,70,36,.95)'; c.lineWidth = 3; c.lineJoin = 'round'; c.lineCap = 'round';
-      c.beginPath(); c.moveTo(top, NOTCH[0][1]); c.lineTo(NOTCH[1][0], NOTCH[1][1]); c.lineTo(NOTCH[2][0], NOTCH[2][1]); c.lineTo(NOTCH[3][0], NOTCH[3][1]); c.lineTo(bot, NOTCH[4][1]); c.stroke();
+    /* the water, ready to draw: a molecule beside a dissolved particle is in its shell, and turns towards it; as it moves out of
+       the shell it fades and turns free, and a molecule joining a shell brightens and turns towards the particle */
+    function waterOf(shells, en) {
+      var drawn = [];
+      for (var n = 0; n < NN; n++) {
+        var p = pts[n], a = p.a, h = 0, ha = 0, hs = null, al;
+        for (var i = 0; i < shells.length; i++) {
+          var s = shells[i]; if (s.g !== p.g) continue;
+          var dx = p.x - s.x, dy = p.y - s.y, R = s.r + 13 * K, hi = clamp((R + 14 * K - Math.sqrt(dx * dx + dy * dy)) / (9 * K));
+          if (hi > h) { h = hi; hs = s; ha = Math.atan2(dy, dx) + Math.PI / 2 + (s.k === 'mg' ? Math.PI : 0); }
+        }
+        if (h > 0) a += (((ha - a) % TAU + TAU + Math.PI) % TAU - Math.PI) * h;
+        al = .45 + .55 * h;
+        /* the enzyme is dissolved too: a shell of water molecules covers its surface */
+        if (en && h === 0 && p.g === 'L' && inEnzyme(en, p.x, p.y, 19)) { al = 1; a = Math.atan2(p.y - en.y, p.x - en.x) + Math.PI / 2; }
+        if (p.ring) al = 1;
+        drawn.push({ x: p.x, y: p.y, a: a, al: al * p.fade, h: h * p.fade, s: hs, g: p.g, sc: p.sc, ring: p.ring, n: n });
+      }
+      return drawn;
     }
-    function bond(c, a, b) {
-      var dx = b.x - a.x, dy = b.y - a.y, d = Math.sqrt(dx * dx + dy * dy) || 1, ux = dx / d, uy = dy / d;
-      c.moveTo(a.x + ux * 24, a.y + uy * 24); c.lineTo(b.x - ux * 24, b.y - uy * 24);
-    }
-    function drawDigestion(c, dg) {
-      var chain = dg.rings.filter(function (q) { return q.starch; });
-      c.strokeStyle = C.sugar; c.lineWidth = 3.2; c.lineCap = 'round';
-      c.beginPath();
-      for (var i = 1; i < chain.length; i++) bond(c, chain[i], chain[i - 1]);
-      dg.pairs.forEach(function (q) { bond(c, q.a, q.b); });
-      c.stroke();
-      dg.pairs.forEach(function (q) {
-        if (!q.free) return;
-        /* a soft light on each maltose molecule that has dissolved, so a reader can find it */
-        c.save(); c.globalCompositeOperation = 'lighter';
-        var rg = c.createRadialGradient(q.x, q.y, 2, q.x, q.y, 62);
-        rg.addColorStop(0, 'rgba(255,240,190,.34)'); rg.addColorStop(1, 'rgba(255,240,190,0)');
-        c.fillStyle = rg; c.beginPath(); c.arc(q.x, q.y, 62, 0, TAU); c.fill(); c.restore();
+    function drawWater(c, drawn, which) {
+      var list = drawn.filter(function (m) { return which.indexOf(m.g) >= 0; }), lw = 1.5 * Math.max(.85, K);
+      list.forEach(function (m) { if (m.sc > .03) D.mol(c, 'water', m.x, m.y, m.a, u * m.sc, m.al); });
+      /* the attraction between each water molecule of a shell and its particle, dotted as in every other picture of the lab
+         (Daniel, 9 Dec 2026: "you should actually show the bonds as little lines that occur with the glucose molecule"): from
+         the particle's edge to the water molecule's, fading as the molecule moves out of the shell and forming as one joins */
+      c.save(); c.strokeStyle = 'rgba(214,240,255,.95)'; c.lineWidth = lw; c.setLineDash([2.4, 2.6]); c.lineCap = 'round';
+      list.forEach(function (m) {
+        if (!(m.h > .05) || !m.s) return;
+        var q = m.s, dx = m.x - q.x, dy = m.y - q.y, e = Math.sqrt(dx * dx + dy * dy) || 1, from = (EDGE[q.k] || q.r * .75) * K, to = e - 11 * K;
+        if (to - from < 3 * K) return;
+        c.globalAlpha = m.h; c.beginPath(); c.moveTo(q.x + dx / e * from, q.y + dy / e * from); c.lineTo(q.x + dx / e * to, q.y + dy / e * to); c.stroke();
       });
-      dg.rings.forEach(function (q, n) { D.mol(c, 'glucose', q.x, q.y, (q.ang || 0) + (q.starch ? .2 * Math.sin(q.j * 1.3) : 0), u, null, null, true); });
-      if (dg.flash > 0) {
-        /* the enzyme cuts the bond */
-        c.save(); c.globalCompositeOperation = 'lighter';
-        var fg = c.createRadialGradient(dg.cutX, GY, 1, dg.cutX, GY, 26);
-        fg.addColorStop(0, 'rgba(255,255,235,' + (.95 * dg.flash).toFixed(3) + ')'); fg.addColorStop(1, 'rgba(255,240,190,0)');
-        c.fillStyle = fg; c.beginPath(); c.arc(dg.cutX, GY, 26, 0, TAU); c.fill(); c.restore();
+      c.restore();
+      /* the hydrogen bonds: dashed, in the gaps between the molecules of one liquid, breaking and forming */
+      var lo = 300 * K * K, hi = 1260 * K * K, off = 11.5 * K;
+      c.save(); c.strokeStyle = 'rgba(214,240,255,.95)'; c.lineWidth = lw; c.setLineDash([2.4, 2.6]);
+      c.beginPath();
+      for (var a1 = 0; a1 < list.length; a1++) {
+        var A = list[a1]; if (A.sc < .6 || A.al < .3) continue;
+        for (var b1 = a1 + 1; b1 < list.length; b1++) {
+          var B = list[b1]; if (B.g !== A.g || B.sc < .6 || B.al < .3) continue;
+          var ddx = B.x - A.x, ddy = B.y - A.y, q2 = ddx * ddx + ddy * ddy;
+          if (q2 < hi && q2 > lo && Math.sin(t * .9 + (A.n + B.n) * 1.7) > .05) {
+            var dd = Math.sqrt(q2), ux = ddx / dd, uy = ddy / dd;
+            c.moveTo(A.x + ux * off, A.y + uy * off); c.lineTo(B.x - ux * off, B.y - uy * off);
+          }
+        }
       }
+      c.stroke(); c.restore();
+    }
+
+    function drawBox(c) {
+      var list = solutes();
+      D.ground(c, 0, 0, W, H, C.water0, C.water1);
+      drawWater(c, waterOf(list, null), ['box']);
+      /* the plasma flows: every molecule in it moves on together, and the arrow says which way */
+      if (mode === 'transport') D.arrow(c, 36, H - 28, W - 36, H - 28, 12, 'rgba(170,225,255,.62)', { head: 22, headW: 20 });
+      list.forEach(function (q, i) {
+        /* the solute itself, and a soft light so a reader can find it */
+        glow(c, q.x, q.y, q.r + 8, .42);
+        D.mol(c, q.k, q.x, q.y, t * .25 + i, u, null, null, true);
+      });
+    }
+    function drawEnzyme(c, en) {
+      c.beginPath();
+      for (var i = 0; i <= 160; i++) { var a = i / 160 * TAU, rr = enzR(en, a); c[i ? 'lineTo' : 'moveTo'](en.x + rr * Math.cos(a), en.y + rr * Math.sin(a)); }
+      c.closePath();
+      var g = c.createRadialGradient(en.x - 20, en.y - 22, 6, en.x, en.y, 56);
+      g.addColorStop(0, '#F6D3B8'); g.addColorStop(1, '#C27350');
+      c.fillStyle = g; c.fill(); c.strokeStyle = 'rgba(120,58,30,.85)'; c.lineWidth = 1.8; c.stroke();
+    }
+    function drawDigestion(c) {
+      var st = digest(), sols = st.chain.concat(st.free), drawn = waterOf(sols.filter(function (q) { return q.shell; }), st.enz);
+      D.ground(c, 0, 0, W, LUM, C.water0, C.water1);
+      D.ground(c, 0, WALL, W, H - WALL, C.water0, C.water1);
+      /* the wall of the small intestine: a layer of cells, the membrane that faces the gut above and a blood vessel's wall below */
+      var wg = c.createLinearGradient(0, LUM, 0, WALL); wg.addColorStop(0, '#C98A78'); wg.addColorStop(1, '#9E5E50');
+      c.fillStyle = wg; c.fillRect(0, LUM, W, WALL - LUM);
+      c.strokeStyle = 'rgba(90,40,32,.55)'; c.lineWidth = 1.2; c.beginPath(); for (var x = 22; x < W; x += 46) { c.moveTo(x, LUM + 3); c.lineTo(x + 3, WALL - 3); } c.stroke();
+      c.strokeStyle = 'rgba(255,225,210,.7)'; c.lineWidth = 2; c.beginPath(); c.moveTo(0, LUM); c.lineTo(W, LUM); c.stroke();
+      c.strokeStyle = '#D04848'; c.lineWidth = 4; c.beginPath(); c.moveTo(0, WALL + 2); c.lineTo(W, WALL + 2); c.stroke();
+      drawWater(c, drawn, ['L', 'B']);
+      /* the blood flows: the arrow says which way */
+      D.arrow(c, W - 36, H - 22, 36, H - 22, 10, 'rgba(170,225,255,.55)', { head: 20, headW: 18 });
+      drawEnzyme(c, st.enz);
+      /* the chain: its bonds, then its glucose units */
+      c.save(); c.strokeStyle = C.sugar; c.lineWidth = 3.2; c.lineCap = 'round';
+      for (var i = 1; i < st.chain.length; i++) {
+        var a = st.chain[i - 1], b = st.chain[i];
+        if (b.j !== a.j + 1 || st.broken[b.j]) continue;
+        c.globalAlpha = Math.min(a.al, b.al); c.beginPath(); c.moveTo(a.x + 24, a.y + (b.y - a.y) * 24 / SP); c.lineTo(b.x - 24, b.y - (b.y - a.y) * 24 / SP); c.stroke();
+      }
+      c.restore();
+      st.chain.forEach(function (q) { D.mol(c, 'glucose', q.x, q.y, .2 * Math.sin(q.j * 1.3), u, q.al, null, true); });
+      /* each freed glucose molecule, with a soft light so a reader can find it */
+      st.free.forEach(function (q) { if (q.shell) glow(c, q.x, q.y, 46, .34); D.mol(c, 'glucose', q.x, q.y, .3 + .25 * Math.sin(q.a * .7 + q.ph), u, null, null, true); });
+      /* the water molecule that is used to break the bond, ringed */
+      drawn.forEach(function (m) {
+        if (!m.ring || m.sc < .05) return;
+        c.save(); c.globalAlpha = Math.min(1, m.sc * 1.5); c.strokeStyle = '#FFE9B3'; c.lineWidth = 2.2; c.beginPath(); c.arc(m.x, m.y, 20 * m.sc, 0, TAU); c.stroke(); c.restore();
+      });
+      /* the bond breaks */
+      if (st.flash > 0) glow(c, st.bond[0], st.bond[1], 24, .9 * st.flash);
+    }
+    function kidneyPath(c) {
+      c.beginPath();
+      for (var i = 0; i <= 160; i++) {
+        var a = i / 160 * TAU, n2 = Math.sqrt(Math.max(0, 1 - Math.pow(Math.atan2(Math.sin(a), Math.cos(a)) / .55, 2)));
+        c[i ? 'lineTo' : 'moveTo'](KID.x + (KID.rx - 24 * n2) * Math.cos(a), KID.y + (KID.ry - 10 * n2) * Math.sin(a));
+      }
+      c.closePath();
+    }
+    function tubePath(c, T) { c.beginPath(); for (var i = 0; i < T.n; i += 2) c[i ? 'lineTo' : 'moveTo'](T.x[i], T.y[i]); c.lineTo(T.x[T.n - 1], T.y[T.n - 1]); }
+    /* an arrow beside a tube, along it, the way its liquid flows */
+    function tubeArrow(c, T, s0, s1, d, al) {
+      var a = tubeAt(T, s0, d), b = tubeAt(T, s1, d), m = tubeAt(T, (s0 + s1) / 2, d * 1.08), P = [];
+      for (var k = 0; k <= 12; k++) { var f = k / 12, g = 1 - f; P.push([g * g * a[0] + 2 * g * f * (2 * m[0] - (a[0] + b[0]) / 2) + f * f * b[0], g * g * a[1] + 2 * g * f * (2 * m[1] - (a[1] + b[1]) / 2) + f * f * b[1]]); }
+      var e = P[P.length - 1], p = P[P.length - 3], ux = e[0] - p[0], uy = e[1] - p[1], L = Math.hypot(ux, uy) || 1;
+      ux /= L; uy /= L;
+      c.save(); c.globalAlpha = al == null ? 1 : al; c.lineCap = 'round'; c.lineJoin = 'round';
+      c.beginPath(); P.forEach(function (q, i) { c[i ? 'lineTo' : 'moveTo'](q[0] - (i === P.length - 1 ? ux * 14 : 0), q[1] - (i === P.length - 1 ? uy * 14 : 0)); });
+      c.strokeStyle = 'rgba(9,18,28,.75)'; c.lineWidth = 11; c.stroke(); c.strokeStyle = 'rgba(170,225,255,.62)'; c.lineWidth = 7; c.stroke();
+      c.beginPath(); c.moveTo(e[0] + ux * 4, e[1] + uy * 4); c.lineTo(e[0] - ux * 16 - uy * 10, e[1] - uy * 16 + ux * 10); c.lineTo(e[0] - ux * 16 + uy * 10, e[1] - uy * 16 - ux * 10); c.closePath();
+      c.strokeStyle = 'rgba(9,18,28,.75)'; c.lineWidth = 3; c.stroke(); c.fillStyle = 'rgba(170,225,255,.62)'; c.fill();
+      c.restore();
+    }
+    function rounded(p, x, y, w, h, r) { p.moveTo(x + r, y); p.arcTo(x + w, y, x + w, y + h, r); p.arcTo(x + w, y + h, x, y + h, r); p.arcTo(x, y + h, x, y, r); p.arcTo(x, y, x + w, y, r); p.closePath(); }
+    function drawExcretion(c) {
+      var urea = excrete(), seen = urea.filter(function (q) { return !q.hid; }), drawn = waterOf(seen.filter(function (q) { return q.shell; }), null), op = urethra();
+      var bg = c.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#17293B'); bg.addColorStop(1, '#0F1C29'); c.fillStyle = bg; c.fillRect(0, 0, W, H);
+      /* the blood vessel (red) and the ureter (gold): a wall, and the liquid inside it */
+      c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+      tubePath(c, ART); c.strokeStyle = '#C94A4A'; c.lineWidth = 80; c.stroke(); c.strokeStyle = C.water0; c.lineWidth = 72; c.stroke();
+      tubePath(c, URE); c.strokeStyle = '#C9A24A'; c.lineWidth = 80; c.stroke(); c.strokeStyle = C.water0; c.lineWidth = 72; c.stroke();
+      c.restore();
+      drawWater(c, drawn, ['A', 'U']);
+      /* the bladder, and the urethra below it, open while urine leaves */
+      var hw = 20 * op, wall = new Path2D(), room = new Path2D(), reach = BLD.y + BLD.h;
+      /* the urethra opens only as far as urine has reached in it */
+      var down = [];
+      drawn.forEach(function (m) { if (m.g === 'V' && Math.abs(m.x - UX) < 22 && m.y > reach - 12) down.push([m.y, 12]); });
+      seen.forEach(function (q) { if (Math.abs(q.x - UX) < 22 && q.y > reach - 12) down.push([q.y, 18]); });
+      down.sort(function (a, b) { return a[0] - b[0]; }).forEach(function (m) { if (m[0] - m[1] - 10 < reach) reach = Math.max(reach, m[0] + m[1]); });
+      rounded(wall, BLD.x - 5, BLD.y - 5, BLD.w + 10, BLD.h + 10, BLD.r + 5); wall.rect(UX - hw - 5, BLD.y + BLD.h - 2, 2 * hw + 10, H + 20 - BLD.y - BLD.h);
+      rounded(room, BLD.x, BLD.y, BLD.w, BLD.h, BLD.r); if (hw > .5) room.rect(UX - hw, BLD.y + BLD.h - 8, 2 * hw, Math.min(H + 30, reach) - BLD.y - BLD.h + 8);
+      c.fillStyle = '#C9A24A'; c.fill(wall); c.fillStyle = C.water0; c.fill(room);
+      c.save(); c.clip(room); drawWater(c, drawn, ['V']); c.restore();
+      /* the urea molecules, each with a soft light so a reader can find it */
+      seen.forEach(function (q) {
+        /* in the urethra, a molecule is seen only inside it: the urethra closing hides what it still holds */
+        var out = q.y > BLD.y + BLD.h - 6 && Math.abs(q.x - UX) < 40;
+        if (out) { c.save(); c.clip(room); }
+        if (q.shell) glow(c, q.x, q.y, 34, .32);
+        D.mol(c, 'urea', q.x, q.y, .5 + .3 * Math.sin(t * .6 + q.ph), u, null, null, true);
+        if (out) c.restore();
+      });
+      /* the kidney, over the ends of the two tubes; it glows while it takes urea out of the blood */
+      kidneyPath(c);
+      var kg = c.createRadialGradient(78, 118, 10, 104, 166, 124); kg.addColorStop(0, '#B25A44'); kg.addColorStop(1, '#7A2F22');
+      c.fillStyle = kg; c.fill(); c.strokeStyle = 'rgba(60,20,14,.9)'; c.lineWidth = 2; c.stroke();
+      var hot = urea.filter(function (q) { return q.hid; }).length;
+      if (hot) glow(c, KID.x + 22, KID.y, 46, .3);
+      tubeArrow(c, ART, ART.L * .36, ART.L * .6, -56);
+      tubeArrow(c, URE, URE.L * .3, URE.L * .62, 58);
+      if (op > .05) D.arrow(c, UX + 44, BLD.y + BLD.h + 6, UX + 44, H - 4, 8, 'rgba(170,225,255,' + (.62 * op).toFixed(3) + ')', { head: 14, headW: 14 });
     }
 
     var scene = {
       W: W, H: H,
       tick: function (dt) { t += dt; var n = Math.max(1, Math.round(dt * 60)); while (n-- > 0) jostle(1.5); },
       draw: function (c) {
-        var list = solutes(), dg = mode === 'digestion' ? digest(t - t0) : null, shells = list.filter(function (q) { return q.shell; });
         D.frame(c, 0, 0, W, H, 16, function () {
-          D.ground(c, 0, 0, W, H, C.water0, C.water1);
-          if (dg) drawEnzyme(c);
-          var drawn = [];
-          for (var n = 0; n < NN; n++) {
-            var p = pts[n], a = p.a, h = 0, ha = 0, hs = -1, al;
-            /* a molecule beside a dissolved particle is in its shell, and turns towards it; as it moves out of the shell it
-               fades and turns free, and a molecule joining a shell brightens and turns towards the particle */
-            for (var i = 0; i < shells.length; i++) {
-              var dx = p.x - shells[i].x, dy = p.y - shells[i].y, R = shells[i].r + 13, hi = clamp((R + 14 - Math.sqrt(dx * dx + dy * dy)) / 9);
-              if (hi > h) { h = hi; hs = i; ha = Math.atan2(dy, dx) + Math.PI / 2 + (shells[i].k === 'mg' ? Math.PI : 0); }
-            }
-            if (h > 0) a += (((ha - a) % TAU + TAU + Math.PI) % TAU - Math.PI) * h;
-            al = .45 + .55 * h;
-            /* the enzyme is dissolved too: a shell of water molecules covers its surface */
-            if (dg && h === 0 && inEnzyme(p.x, p.y, 19)) { al = 1; a = Math.atan2(p.y - ENZ.y, p.x - ENZ.x) + Math.PI / 2; }
-            drawn.push({ x: p.x, y: p.y, a: a, al: al, h: h, s: hs });
-          }
-          drawn.forEach(function (m) { D.mol(c, 'water', m.x, m.y, m.a, u, m.al); });
-          /* the attraction between each water molecule of a shell and its particle, dotted as in every other picture of the lab
-             (Daniel, 9 Dec 2026: "you should actually show the bonds as little lines that occur with the glucose molecule"): from
-             the particle's edge to the water molecule's, fading as the molecule moves out of the shell and forming as one joins */
-          c.save(); c.strokeStyle = 'rgba(214,240,255,.95)'; c.lineWidth = 1.5; c.setLineDash([2.4, 2.6]); c.lineCap = 'round';
-          drawn.forEach(function (m) {
-            if (!(m.h > .05)) return;
-            var q = shells[m.s], dx = m.x - q.x, dy = m.y - q.y, e = Math.sqrt(dx * dx + dy * dy) || 1, from = EDGE[q.k] || q.r * .75, to = e - 11;
-            if (to - from < 3) return;
-            c.globalAlpha = m.h; c.beginPath(); c.moveTo(q.x + dx / e * from, q.y + dy / e * from); c.lineTo(q.x + dx / e * to, q.y + dy / e * to); c.stroke();
-          });
-          c.restore();
-          /* the hydrogen bonds: dashed, in the gaps between the molecules, breaking and forming */
-          c.strokeStyle = 'rgba(214,240,255,.95)'; c.lineWidth = 1.5; c.setLineDash([2.4, 2.6]);
-          c.beginPath();
-          for (var a1 = 0; a1 < drawn.length; a1++) {
-            for (var b1 = a1 + 1; b1 < drawn.length; b1++) {
-              var ddx = drawn[b1].x - drawn[a1].x, ddy = drawn[b1].y - drawn[a1].y, q2 = ddx * ddx + ddy * ddy;
-              if (q2 < 1260 && q2 > 300 && Math.sin(t * .9 + (a1 + b1) * 1.7) > .05) {
-                var dd = Math.sqrt(q2), ux = ddx / dd, uy = ddy / dd;
-                c.moveTo(drawn[a1].x + ux * 11.5, drawn[a1].y + uy * 11.5); c.lineTo(drawn[b1].x - ux * 11.5, drawn[b1].y - uy * 11.5);
-              }
-            }
-          }
-          c.stroke(); c.setLineDash([]);
-          /* the liquid flows: every molecule in it moves on together, and the arrow says which way */
-          if (FLOW[mode]) D.arrow(c, 36, H - 28, W - 36, H - 28, 12, 'rgba(170,225,255,.62)', { head: 22, headW: 20 });
-          if (dg) { drawDigestion(c, dg); return; }
-          list.forEach(function (q, i) {
-            /* the solute itself, and a soft light so a reader can find it */
-            c.save(); c.globalCompositeOperation = 'lighter';
-            var rg = c.createRadialGradient(q.x, q.y, 2, q.x, q.y, q.r + 8);
-            rg.addColorStop(0, 'rgba(255,240,190,.42)'); rg.addColorStop(1, 'rgba(255,240,190,0)');
-            c.fillStyle = rg; c.beginPath(); c.arc(q.x, q.y, q.r + 8, 0, TAU); c.fill(); c.restore();
-            D.mol(c, q.k, q.x, q.y, t * .25 + i, u, null, null, true);
-          });
+          if (mode === 'digestion') drawDigestion(c);
+          else if (mode === 'excretion') drawExcretion(c);
+          else drawBox(c);
         });
       },
-      /* the key names each particle; the names say what each one is here (the reviewer, 25 Nov 2026: solvent, solute and
-         solution, and where the water is, were never named) */
+      /* the names say what each thing is, and what water does there (the reviewer, 25 Nov 2026: solvent, solute and solution,
+         and where the water is, were never named) */
       labels: function () {
         if (mode === 'digestion') {
-          var dg = digest(t - t0), it = [], best = null;
-          dg.rings.forEach(function (q) { if (q.starch && q.x > 40 && (!best || Math.abs(q.x - 150) < Math.abs(best.x - 150))) best = q; });
-          if (best) it.push({ id: 'starch', text: 'starch: does not dissolve', x: best.x, y: best.y, side: 'T' });
-          it.push({ id: 'enz', text: 'amylase: an enzyme, dissolved in water', x: 470, y: 40, side: 'T' });
-          var mal = dg.pairs.filter(function (q) { return q.free && q.x > 50 && q.y < H - 30; }).sort(function (a, b) { return a.age - b.age; })[0];
-          if (mal) it.push({ id: 'malt', text: 'maltose: dissolves', x: mal.x, y: mal.y, side: 'B' });
+          var st = digest(), it = [], best = null;
+          st.chain.forEach(function (q) { if (q.al > .9 && (!best || Math.abs(q.x - 192) < Math.abs(best.x - 192))) best = q; });
+          if (best) it.push({ id: 'starch', text: 'starch in the small intestine: does not dissolve', x: best.x, y: best.y, side: 'T' });
+          it.push({ id: 'enz', text: 'enzyme, dissolved in water', x: st.enz.x, y: st.enz.y - 18, side: 'T' });
+          var dis = st.free.filter(function (q) { return q.g === 'L' && q.a > .5 && q.a < 3.4; }).sort(function (a, b) { return Math.abs(a.a - 2) - Math.abs(b.a - 2); })[0];
+          if (dis) it.push({ id: 'dis', text: 'glucose: dissolves', x: dis.x, y: dis.y, side: 'T' });
+          if (st.enz.on || st.cut >= 0) it.push({ id: 'used', text: 'a water molecule is used to break each bond', x: st.cut >= 0 ? st.bond[0] : st.enz.x, y: EY + 28, side: 'B' });
+          var cr = st.free.filter(function (q) { return q.a >= 3.4 && q.a < 6.4 && q.y < 250; })[0];          /* at the wall or in it */
+          it.push(cr ? { id: 'wall', text: 'glucose crosses the wall of the small intestine', x: cr.x, y: cr.y, side: 'B' } : { id: 'wall', text: 'wall of the small intestine', x: 466, y: (LUM + WALL) / 2, side: 'B' });
+          var bl = st.free.filter(function (q) { return q.g === 'B' && q.x > 40 && q.x < W - 40; }).sort(function (a, b) { return Math.abs(a.x - 150) - Math.abs(b.x - 150); })[0];
+          if (bl) it.push({ id: 'blood', text: 'dissolved glucose, carried by the blood', x: bl.x, y: bl.y, side: 'B' });
           return it;
+        }
+        if (mode === 'excretion') {
+          var ur = excrete(), ex = [{ id: 'kid', text: 'kidney', x: 66, y: 112, side: 'T' }];
+          var ub = ur.filter(function (q) { return q.g === 'A' && q.y > -6 && !inKidney(q.x, q.y); })[0];
+          /* the blood flows fast and holds little urea for its water (urine holds far more): between two urea molecules the
+             vessel is named for what it is */
+          var am = tubeAt(ART, ART.L * .55, 0);
+          ex.push(ub ? { id: 'ub', text: 'urea, dissolved in the water of the blood', x: ub.x, y: ub.y, side: 'T' } : { id: 'ub', text: 'blood, flowing to the kidney', x: am[0], y: am[1], side: 'T' });
+          ex.push({ id: 'bla', text: 'bladder: stores urine', x: 470, y: BLD.y - 4, side: 'T' });
+          var uu = ur.filter(function (q) { return q.g === 'U' && q.x > 150 && q.x < 290; })[0];
+          if (uu) ex.push({ id: 'uu', text: 'urea, dissolved in the water of urine', x: uu.x, y: uu.y, side: 'B' });
+          var wt = tubeAt(URE, sAt(URE, 304), 40);
+          ex.push({ id: 'ure', text: 'ureter', x: wt[0], y: wt[1], side: 'B' });
+          ex.push({ id: 'out', text: 'urethra: urine leaves the body', x: UX, y: 314, side: 'B' });
+          return ex;
         }
         var list = solutes();
         if (mode === 'solution') {
           var bst = null, bd = -1;
-          pts.forEach(function (p) {
-            if (p.x < 40 || p.x > W - 40 || p.y < H * .55 || p.y > H - 24) return;
+          for (var n = 0; n < NN; n++) {
+            var p = pts[n];
+            if (p.x < 40 || p.x > W - 40 || p.y < H * .55 || p.y > H - 24) continue;
             var d = Math.min.apply(null, list.map(function (q) { return Math.hypot(p.x - q.x, p.y - q.y); }));
             if (d > bd) { bd = d; bst = p; }
-          });
+          }
           var out = [{ id: 'sol', text: 'solute: glucose', x: list[0].x, y: list[0].y, side: 'T' }];
           if (bst) out.push({ id: 'solv', text: 'solvent: water', x: bst.x, y: bst.y, side: 'B' });
           return out;
         }
-        /* where the liquid flows: the solute nearest the middle is named, and the flow */
-        var mid = list.filter(function (q) { return q.x > 60 && q.x < W - 60; }).sort(function (a, b) { return Math.abs(a.x - W * .45) - Math.abs(b.x - W * .45); })[0];
-        if (mode === 'excretion') {
-          var ex = [{ id: 'flow', text: 'urine flows, carrying the urea', x: W * .5, y: H - 28, side: 'B' }];
-          if (mid) ex.unshift({ id: 'what', text: 'urea, dissolved in the water of urine', x: mid.x, y: mid.y, side: 'T' });
-          return ex;
-        }
         return [{ id: 'flow', text: 'blood plasma flows, carrying what is dissolved in it', x: W * .5, y: H - 28, side: 'B' }];
       }
     };
-    var NAME = { glucose: 'glucose molecule', urea: 'urea molecule', mg: 'magnesium ion' };
-    var V = MV({
-      scene: scene, liveNames: true, aria: 'Water molecules touching each other, with dashed hydrogen bonds. Each dissolved particle is surrounded by a shell of water molecules. In digestion, amylase cuts starch into maltose, which dissolves; in urine and in blood plasma the liquid flows and carries what is dissolved in it.',
+    /* the enzyme's sample for the key: round, with the groove that holds a bond (the samples live in w-kit.js; this one is
+       added here until it joins them there) */
+    var KIT = global.WKit;
+    if (KIT && KIT.sw && !KIT.sw.enzyme) KIT.sw.enzyme = '<path fill="#E2A07C" stroke="#96462A" stroke-width="1" stroke-linejoin="round" d="M9.2 11.6C6.4 10.3 6.2 5.2 8.6 2.9 10.9.6 17.3.6 19.5 2.9c2.3 2.3 2.1 7.4-.7 8.7l-2.2-2.2h-5.2z"/>';
+    var KEYS = {
+      solution: ['water molecule', 'glucose molecule', 'hydrogen bond'],
+      digestion: ['water molecule', 'starch: a chain of glucose units', 'glucose molecule', 'enzyme', 'the flow of the liquid', 'hydrogen bond'],
+      excretion: ['water molecule', 'urea molecule', 'the flow of the liquid', 'hydrogen bond'],
+      transport: ['water molecule', 'glucose molecule', 'urea molecule', 'magnesium ion', 'the flow of the liquid', 'hydrogen bond']
+    };
+    V = MV({
+      scene: scene, liveNames: true,
+      aria: 'Water molecules touching each other, with dashed hydrogen bonds. Each dissolved particle is surrounded by a shell of water molecules. In the small intestine an enzyme breaks starch into glucose, and a water molecule is used for each bond; the glucose dissolves, crosses the wall and is carried by the blood. In excretion the blood brings urea to a kidney; urine, urea dissolved in water, flows down the ureter to the bladder and leaves the body through the urethra. Blood plasma flows, carrying what is dissolved in it.',
       barLabel: 'Where', buttons: [['digestion', 'Digestion'], ['excretion', 'Excretion'], ['transport', 'Transport']],
-      key: { all: [['water', 'water molecule'], ['glucose', 'glucose molecule'], ['urea', 'urea molecule'], ['mg', 'magnesium ion'], ['starch', 'starch: a chain of glucose units'], ['maltose', 'maltose molecule: two glucose units'], ['amylase', 'amylase, an enzyme'], ['flow', 'the flow of the liquid'], ['hbond', 'hydrogen bond']],
-             sets: [['water molecule', 'glucose molecule', 'hydrogen bond'], ['water molecule', 'starch: a chain of glucose units', 'maltose molecule: two glucose units', 'amylase, an enzyme', 'hydrogen bond'], ['water molecule', 'urea molecule', 'the flow of the liquid', 'hydrogen bond'], ['water molecule', 'glucose molecule', 'urea molecule', 'magnesium ion', 'the flow of the liquid', 'hydrogen bond']],
-             now: function () {
-               if (mode === 'digestion') return ['water molecule', 'starch: a chain of glucose units', 'maltose molecule: two glucose units', 'amylase, an enzyme', 'hydrogen bond'];
-               var out = ['water molecule'];
-               SOL[mode].forEach(function (q) { if (out.indexOf(NAME[q.k]) < 0) out.push(NAME[q.k]); });
-               if (FLOW[mode]) out.push('the flow of the liquid');
-               return out.concat('hydrogen bond');
-             } },
+      key: { all: [['water', 'water molecule'], ['glucose', 'glucose molecule'], ['urea', 'urea molecule'], ['mg', 'magnesium ion'], ['starch', 'starch: a chain of glucose units'], ['enzyme', 'enzyme'], ['flow', 'the flow of the liquid'], ['hbond', 'hydrogen bond']],
+             sets: [KEYS.solution, KEYS.digestion, KEYS.excretion, KEYS.transport],
+             now: function () { return KEYS[mode]; } },
       onButton: function (id) { ctx.pick(id, { stay: true }); }
     });
-    var SAY = { solution: 'A solution: glucose (the solute) dissolved in water (the solvent)', digestion: 'In the gut: amylase, an enzyme dissolved in water, breaks starch into maltose, which dissolves',
-                excretion: 'In urine: urea dissolved in water, carried out of the body', transport: 'In blood plasma: glucose, urea and ions dissolved in water, carried round the body' };
-    var CREDIT = { digestion: 'Water molecules, glucose units and amylase at their true sizes beside each other. Only part of the amylase molecule is drawn: the whole molecule is about as wide as this picture. A starch chain is far longer than the picture, and its glucose units are drawn a little further apart than they are.',
-                   other: 'Water molecules and solutes at their true sizes. Hydrogen bonds break and form all the time.' };
+    var SAY = { solution: 'A solution: glucose (the solute) dissolved in water (the solvent)',
+                digestion: 'Digestion: an enzyme breaks starch into glucose, a water molecule used for each bond; the glucose dissolves and is absorbed into the blood',
+                excretion: 'Excretion: the kidneys remove urea from the blood; urea, dissolved in the water of urine, flows to the bladder and leaves the body',
+                transport: 'In blood plasma: glucose, urea and ions dissolved in water, carried round the body' };
+    var OTHER = 'Water molecules and solutes at their true sizes. Hydrogen bonds break and form all the time.';
+    var CREDIT = { solution: OTHER, transport: OTHER,
+                   digestion: 'Drawn for this lab, not to scale: the wall of the small intestine is drawn as thin as a few molecules (it is thousands of times thicker), and the enzyme much smaller than it is. One enzyme represents several: amylase breaks starch into maltose, and maltase breaks maltose into glucose. A starch chain is far longer than the picture.',
+                   excretion: 'Drawn for this lab, not to scale: the kidney, the ureter and the bladder are drawn only a few molecules wide (they are millions of times wider), and only the blood vessel that brings blood to the kidney is drawn. Urea is far more concentrated in urine than in blood; the picture shows a smaller difference.' };
+    /* a new place: its water is laid out again and settles as a liquid (a lattice melted, no pattern left) */
+    function settle(m) {
+      seed(m);
+      for (var n = 0; n < 120; n++) jostle(1.5);
+      for (n = 0; n < 20; n++) jostle(0);
+    }
     function show(m) {
-      if (m !== mode) { mode = m; t0 = t; NN = m === 'digestion' ? N - 70 : N; for (var n = 0; n < 40; n++) jostle(0); }
-      /* with Reduce motion, the one still is a moment after three cuts, with maltose that has dissolved */
-      if (m === 'digestion' && V.isStill && V.isStill()) { t0 = t - 3.1 * CUT; for (var s = 0; s < 40; s++) jostle(0); }
-      api.say = SAY[m]; api.credit = m === 'digestion' ? CREDIT.digestion : CREDIT.other;
+      if (m !== mode) {
+        var was = mode; mode = m; scale(m);
+        if (m === 'digestion' || m === 'excretion' || was === 'digestion' || was === 'excretion') { t0 = t; settle(m); }
+        else for (var n = 0; n < 40; n++) jostle(0);
+      }
+      if (still()) {
+        /* with Reduce motion: digestion holds its whole story in one still, with the water molecule that breaks the next bond
+           at the bond; excretion is shown at a moment while urine leaves the body, with urea in every part */
+        if (m === 'digestion') {
+          settle(m);
+          var st = digestStill(), tx = st.bond[0], ty = st.bond[1] + 28, bd = 1e9, rp = null;
+          pts.forEach(function (p) { if (p.g === 'L') { var d = Math.hypot(p.x - tx, p.y - ty); if (d < bd) { bd = d; rp = p; } } });
+          if (rp) { rp.x = tx; rp.y = ty; rp.fix = true; rp.ring = { x: tx, y: ty }; }
+          for (var s = 0; s < 40; s++) jostle(0);
+        } else if (m === 'excretion' && tauE() < 10.9) { var k = Math.round((10.9 - tauE()) * 60); while (k-- > 0) { t += 1 / 60; jostle(1.5); } }
+      }
+      api.say = SAY[m]; api.credit = CREDIT[m];
       if (ctx.caption) ctx.caption(); V.press(m); V.names(); V.paint();
     }
+    /* for the lab's picture checks (tools/picture-truth.mjs X): which liquid a point of the picture is in (none: a wall, the
+       kidney, the enzyme, the background), so that a gap in the water can be told from a place with no water in it */
+    V.el.__liquid = function (x, y) {
+      if (mode === 'digestion') { var en = digest().enz; return y < LUM ? (inEnzyme(en, x, y, 4) ? null : 'L') : y > WALL ? 'B' : null; }
+      if (mode !== 'excretion') return 'box';
+      if (inKidney(x, y)) return null;
+      if (inBladder(x, y, 0) || (urethra() > .5 && y > BLD.y + BLD.h && Math.abs(x - UX) < 20 * urethra())) return 'V';
+      var best = null, bd = 1e9;
+      [['A', ART], ['U', URE]].forEach(function (z) { for (var i = 0; i < z[1].n; i += 2) { var d = Math.hypot(x - z[1].x[i], y - z[1].y[i]); if (d < bd) { bd = d; best = z[0]; } } });
+      return bd < 36 && !(x > BLD.x - 5 && x < BLD.x + BLD.w + 5 && y > BLD.y - 5 && y < BLD.y + BLD.h + 5) ? best : null;
+    };
+    seed('solution');
+    for (var w0 = 0; w0 < 200; w0++) jostle(1.4);                       /* it starts as a liquid */
     var api = {
       el: V.el, start: function () { V.start(); show(mode); }, stop: V.stop,
-      say: SAY.solution, credit: CREDIT.other,
+      say: SAY.solution, credit: CREDIT.solution,
       focus: function (part) { show(part && part !== 'solution' ? part : 'solution'); }
     };
     return api;

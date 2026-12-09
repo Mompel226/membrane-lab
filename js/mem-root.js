@@ -418,17 +418,21 @@
     return { sim: sim, st: st, draw: draw, ions: ions, car: function () { return car; } };
   }
 
-  /* ---------- the names, and the titles of the two sides ---------- */
+  /* ---------- the names, and the titles of the two sides ----------
+     The vacuole is named from x 530, not near the picture's right edge, where its name could not stand both over its own line
+     and 10 px inside the edge (tools/edge-names.mjs; the mitochondrion's name was then pushed off its line, picture-truth U,
+     10 Dec 2026). The soil water's title says "in soil water", not "in the soil water": with that room the picture is smaller in a
+     short window, and its words fitted their side's bar only at 11.8 px (picture-truth T, 1366 x 650) */
   function names(o) {
     return [{ id: 'air', text: o && o.wet ? 'water fills the air spaces' : o && o.gas ? 'air space, with oxygen' : 'air space', x: 116, y: 40, side: 'T' },
-      { id: 'car', text: 'protein carrier', x: MX, y: 11, side: 'T' }, { id: 'mi', text: 'mitochondrion', x: 462, y: 50, side: 'T' }, { id: 'vac', text: 'vacuole', x: 545, y: 156, side: 'T' },
+      { id: 'car', text: 'protein carrier', x: MX, y: 11, side: 'T' }, { id: 'mi', text: 'mitochondrion', x: 462, y: 50, side: 'T' }, { id: 'vac', text: 'vacuole', x: 530, y: 156, side: 'T' },
       { id: 'grain', text: 'soil grain', x: 80, y: 316, side: 'B' }, { id: 'sw', text: 'soil water', x: 199, y: 322, side: 'B' }, { id: 'wall', text: 'cell wall', x: 277, y: 326, side: 'B' },
       { id: 'mem', text: 'cell membrane', x: MX + 21, y: 326, side: 'B' }, { id: 'cyt', text: 'cytoplasm', x: 505, y: 316, side: 'B' }];
   }
   function sides(what) {
     return what === 'water'
       ? [title('l', 'hi', 'Higher water potential', 'soil water: few ions', 0, 272), title('r', 'lo', 'Lower water potential', 'cell: many ions', 288, W)]
-      : [title('l', 'lo', 'Lower concentration', 'of mineral ions, in the soil water', 0, 272), title('r', 'hi', 'Higher concentration', 'of mineral ions, in the cell', 288, W)];
+      : [title('l', 'lo', 'Lower concentration', 'of mineral ions, in soil water', 0, 272), title('r', 'hi', 'Higher concentration', 'of mineral ions, in the cell', 288, W)];
   }
   /* where the kinds of ion are not the subject, the key has one line for all four, so that it stays short in a small window */
   var KINDS = [['nitrate', 'nitrate ion'], ['mg', 'magnesium ion'], ['potassium', 'potassium ion'], ['phosphate', 'phosphate ion']], ALL = ['ions4', 'mineral ions'], WATER = [['water', 'water molecule'], ['channel', 'channel protein for water'], ['crossing', 'molecule that crosses']], ENERGY = ['energy', 'energy from respiration'];

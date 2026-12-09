@@ -75,7 +75,10 @@ which the particles pass through anywhere along it, with the same room on each s
 distance. The graph under each box stands at its counters: each side of the wall level at the number of scent particles on
 that side, with a straight slope through the wall between them, gentle through a thick wall and steep across a thin one; it
 changes only as particles cross, and it is red on the box's higher side and blue on its lower side for as long as they
-differ. Every mitochondrion is the same drawing: its inner membrane is
+differ. In Water, the solvent, water fills every liquid with no gaps, and each place tells what water does there: in the
+small intestine an enzyme breaks a starch chain into glucose, a water molecule used for each bond, and the glucose dissolves,
+crosses the wall and is carried by the blood; in excretion urea, dissolved in water, goes from the blood to a kidney, then in
+urine down the ureter to the bladder, and leaves the body when the urethra opens. Every mitochondrion is the same drawing: its inner membrane is
 one line, folded inwards. With so
 few particles, the counts at equilibrium go up and down a little, as they would: nothing holds them equal. Molecules
 and membranes are drawn at their true sizes beside each other wherever the picture says so, and the motion is slowed down

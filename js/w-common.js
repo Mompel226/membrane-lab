@@ -295,12 +295,12 @@
   /* ---------- labels in two margins, leaders ruled level ----------
      opts: { items: [{ id, text, x, y, side: 'L'|'R', alts?, off?, opt? }], left: x of the left margin's inner edge,
              right: x of the right margin's inner edge, font, top, bottom, gap }
-     returns the SVG markup. Text wraps to `width` units. */
+     returns the SVG markup. Text wraps to `width` units (by o.measure(line, font) when given, its real width). */
   function labels(o) {
     var font = o.font || 16, lh = font * 1.18, gap = o.gap == null ? 5 : o.gap, out = '';
     function wrap(t, w) {
       var words = String(t).split(' '), lines = [], cur = '';
-      words.forEach(function (wd) { var tr = cur ? cur + ' ' + wd : wd; if (tr.length * font * .52 > w && cur) { lines.push(cur); cur = wd; } else cur = tr; });
+      words.forEach(function (wd) { var tr = cur ? cur + ' ' + wd : wd; if ((o.measure ? o.measure(tr, font) : tr.length * font * .52) > w && cur) { lines.push(cur); cur = wd; } else cur = tr; });
       if (cur) lines.push(cur);
       return lines;
     }
@@ -404,7 +404,9 @@
       var L = it.map(function (x) { var ls = wrapCh(x.text, n); for (var k = n + 1; cap && ls.length > cap && k <= String(x.text).length; k++) ls = wrapCh(x.text, k); return ls; });
       var w = L.map(function (ls, i) { return ls.reduce(function (k, s) { return Math.max(k, meas(s, it[i])); }, 0); });
       var c = spread(it.map(function (x) { return x.mid != null ? x.mid : x.x; }), w, gap, lo, hi);
-      var e = w.map(function (wi) { return Math.min(wi / 2, font * .45); });
+      /* its line stands at least .45 of a font inside its words; a name on its own colour counts from its words, not its colour
+         (a line had stood 1.6 px inside its words, "water: higher water potential"; tools/picture-truth.mjs T, 10 Dec 2026) */
+      var e = w.map(function (wi, i) { return Math.min(wi / 2, font * (/lb--chip/.test(it[i].cls || '') ? .9 : .45)); });
       var A = it.map(function (x, i) { return Math.max(lo + w[i] / 2, x.x - w[i] / 2 + e[i]); }), B = it.map(function (x, i) { return Math.min(hi - w[i] / 2, x.x + w[i] / 2 - e[i]); });
       var ok = !!c && it.every(function (x, i) { return c[i] >= A[i] - 1e-6 && c[i] <= B[i] + 1e-6; });
       if (!ok) { var c2 = reach(c || it.map(function (x) { return x.mid != null ? x.mid : x.x; }), w, gap, A, B); if (c2) { c = c2; ok = true; } }
