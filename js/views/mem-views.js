@@ -310,9 +310,10 @@
         s.heat = f.heat[i];
         return s;
       });
-      /* both graphs on one scale, the larger starting concentration as 1; each coloured by its own two sides (`own`) */
+      /* both graphs on one scale, the larger starting concentration as 1; each side level at its counter's number, with the slope
+         through the wall between them (MemSim.profile); each coloured by its own two sides (`own`) */
       var full = Math.max(f.n[0], f.n[1]) / S;
-      profs = sims.map(function (s, i) { var p = Sim.profile(s, 'scent', { full: full, n: Math.round(pws[i] / 19) + 1, sigma: 26, tau: 1.1, own: true, split: function () { return S + walls[i].d / 2; } }); p.step(0); return p; });
+      profs = sims.map(function (s) { var p = Sim.profile(s, 'scent', { full: full, room: S, own: true }); p.step(0); return p; });
       t = 0; fin = null;
     }
     function race(steps) { while (steps-- > 0) { sims[0].step(); sims[1].step(); profs[0].step(DT); profs[1].step(DT); } }

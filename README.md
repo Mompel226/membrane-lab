@@ -72,9 +72,10 @@ shows each closed box level at its own concentration, with the drop exactly at t
 always holds exactly the scent counted on each side: it stays a step until a scent particle crosses, then becomes the
 concentration gradient, a wave that spreads as more cross and becomes flat. In the races of station 3 the wall is metal bars with gaps,
 which the particles pass through anywhere along it, with the same room on each side; the thickness of the wall is the
-distance. The graph under each box counts the scent in the wall's gaps per area, as in the boxes, so it falls gently through
-a thick wall and steeply across a thin one, and it is red on the box's higher side and blue on its lower side for as long as
-they differ. Every mitochondrion is the same drawing: its inner membrane is
+distance. The graph under each box stands at its counters: each side of the wall level at the number of scent particles on
+that side, with a straight slope through the wall between them, gentle through a thick wall and steep across a thin one; it
+changes only as particles cross, and it is red on the box's higher side and blue on its lower side for as long as they
+differ. Every mitochondrion is the same drawing: its inner membrane is
 one line, folded inwards. With so
 few particles, the counts at equilibrium go up and down a little, as they would: nothing holds them equal. Molecules
 and membranes are drawn at their true sizes beside each other wherever the picture says so, and the motion is slowed down

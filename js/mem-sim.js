@@ -425,83 +425,29 @@
     return P;
   }
 
-  /* The concentration of scent across each of station 3's races: two boxes and the wall of bars between them, for a graph
-     under the picture (Daniel, 25 Nov 2026: "a gradient is kind of like a slope"). Each particle counts as a small spread-out
-     piece (a gaussian, folded back where its middle turns, so nothing is lost outside its box): a few dozen particles still
-     give a smooth curve, and the curve is steadied over time as an eye would read it. The curve is the concentration per area,
-     so a particle in the wall's gaps counts for the share of the box's height that a particle's middle can reach there, not
-     the whole height (Daniel, 4 Dec 2026, "Yes, mend it", of the doorway those races had then: each slice of the box had been
-     counted, so the curve fell inside the long doorway of the Distance race). Each box is worked out apart, folded back where
-     its particles' middles turn (folded at the walls themselves, each box's curve fell by up to 30 % near its wall); the
-     wall's own curve bends, near each end, to meet the face of the box there, so the concentration falls through the wall
-     with no step: across a thin wall the drop is as wide as the wall, through a thick one it is the gentler gradient of the
-     longer distance. `own`: each box's graph is coloured by its own two sides (MemDraw.heatKs; Daniel, 5 Dec 2026, of the
-     races of that morning: "the less steep seems to reach equilibrium faster").
-     o = { full: particles per px that count as 1, split: the wall's middle, n?, sigma?, tau?, own? }; the simulation's gate is
-     the wall of bars (raceWall); values[i] at xs[i]; faces: the wall's two faces. */
+  /* The concentration of scent across each of station 3's races, tied to the counters at the top of each side (Daniel, 9 Dec
+     2026: "Level sides with the slope, build it", of a picture of the graphs; until then the curve was drawn from the particles'
+     places, a spread-out piece for each, so it moved inside a box whose number had not changed: "even within the same
+     container, the concentration kind of moves a little bit"). Each side of the wall is level at its count (sim.count, the
+     counter's number) over its room; through the wall a straight slope joins the two levels: the concentration gradient,
+     gentler through a thicker wall (the Distance race; Daniel, 4 Dec: "the longer distance is because it's crossing a
+     membrane"). A level moves to a new count in about a quarter of a second, so a crossing shows as a small quick change, not a
+     jump. `own`: each box's graph is coloured by its own two sides (MemDraw.heatKs; Daniel, 5 Dec 2026, of the races of that
+     morning: "the less steep seems to reach equilibrium faster").
+     o = { full: particles per px that count as 1, room: each side's room [px], own? }; the simulation's gate is the wall of bars
+     (raceWall); values[i] at xs[i]: the box's two ends and the wall's two faces. */
   function profile(sim, kind, o) {
-    var n = o.n || 29, w = sim.w, sg = o.sigma || 34, tau = o.tau || .7, ki = sim.kindIx(kind), base = [], i;
-    for (i = 0; i < n; i++) base.push(w * i / (n - 1));
-    var norm = 1 / (sg * Math.sqrt(2 * Math.PI) * o.full), fresh = true, gd = sim.gate, dw = null, fsh = null;
-    var e0 = Math.max(3, (sim.RK && sim.RK[ki]) || 0), e1 = w - e0;
-    function g(d) { d /= sg; return Math.exp(-d * d / 2); }
-    /* a gaussian folded back at lo and at hi as often as it reaches them, so none of it is lost outside lo–hi, however narrow */
-    function fold(x, p, lo, hi) {
-      var l2 = 2 * (hi - lo), K = Math.min(6, Math.ceil(4 * sg / Math.max(1, l2))), s = 0;
-      for (var k = -K; k <= K; k++) s += g(x - p - k * l2) + g(x - (2 * lo - p) - k * l2);
-      return s;
-    }
-    /* a wall of bars (see the head of this function): its faces a and b; dL, dR: where a particle's middle turns at them */
-    function barsWall(dt) {
-      var rd = (sim.RK && sim.RK[ki]) || 0, a = gd.x - gd.hw, b = gd.x + gd.hw, dL = a - rd, dR = b + rd, j;
-      /* a particle in the wall stands for the share of the box's height where a particle's middle can be there, not the whole */
-      if (fsh === null) fsh = freeShare(gd.bars, sim.h, dL, dR, rd);
-      var wt = 1 / Math.max(.05, fsh);
-      if (!dw || dw.a !== a || dw.b !== b) {
-        /* the points: each box's (zones 0 and 2), its face (3, 4), and those in the wall (1) */
-        var px0 = [], z0 = [];
-        /* bend: how far in from each end the wall's curve bends to meet the box; a thick wall has a point there too */
-        var bend = Math.min(b - a, sg * .6), ins = [];
-        for (i = 0; i < n; i++) if (base[i] > a + .5 && base[i] < b - .5) ins.push(base[i]);
-        if (b - a > 3 * bend) ins.push(a + bend, b - bend);
-        ins.sort(function (u, v) { return u - v; });
-        for (i = 0; i < n; i++) if (base[i] < a - .5) { px0.push(base[i]); z0.push(0); }
-        px0.push(a); z0.push(3);
-        ins.forEach(function (x, k) { if (!k || x - ins[k - 1] > 2) { px0.push(x); z0.push(1); } });
-        px0.push(b); z0.push(4);
-        for (i = 0; i < n; i++) if (base[i] > b + .5) { px0.push(base[i]); z0.push(2); }
-        var M0 = px0.length;
-        dw = { a: a, b: b, bend: bend, xs: px0, z: z0, faces: [a, b], box: new Float32Array(M0), tun: new Float32Array(M0), rb: new Float32Array(M0), rt: new Float32Array(M0), vs: new Array(M0) };
-        fresh = true;
-      }
-      var xs = dw.xs, zs = dw.z, M = xs.length;
-      for (j = 0; j < M; j++) dw.rb[j] = dw.rt[j] = 0;
-      for (var q = 0; q < sim.N; q++) {
-        if (sim.K[q] !== ki) continue;
-        var px = sim.X[q], at = px <= dL + .25 ? 0 : px >= dR - .25 ? 2 : 1;
-        for (j = 0; j < M; j++) {
-          var zj = zs[j];
-          if (at === 0) { if (zj === 0 || zj === 3) dw.rb[j] += fold(xs[j], px, e0, dL); }
-          else if (at === 2) { if (zj === 2 || zj === 4) dw.rb[j] += fold(xs[j], px, dR, e1); }
-          else if (zj !== 0 && zj !== 2) dw.rt[j] += wt * fold(xs[j], px, dL, dR);
-        }
-      }
-      var k = fresh ? 1 : 1 - Math.exp(-dt / tau);
-      for (j = 0; j < M; j++) { dw.box[j] += (dw.rb[j] * norm - dw.box[j]) * k; dw.tun[j] += (dw.rt[j] * norm - dw.tun[j]) * k; }
-      fresh = false;
-      /* the wall's curve, bent near each end to meet the face of the box there */
-      var jA = zs.indexOf(3), jB = zs.indexOf(4), dA = dw.box[jA] - dw.tun[jA], dB = dw.box[jB] - dw.tun[jB];
-      for (j = 0; j < M; j++) {
-        var uA = Math.max(0, 1 - (xs[j] - a) / dw.bend), uB = Math.max(0, 1 - (b - xs[j]) / dw.bend);
-        dw.vs[j] = zs[j] === 1 ? dw.tun[j] + dA * uA + dB * uB : dw.box[j];
-      }
-      P.xs = xs; P.values = dw.vs; P.wall = 1; P.faces = dw.faces; P.own = !!o.own;
-    }
+    var g = sim.gate, a = g.x - g.hw, b = g.x + g.hw, vs = new Float32Array(4), fresh = true;
     var P = {
-      xs: base, values: new Float32Array(n), w: w, split: null, wall: 0, faces: null,
+      xs: [0, a, b, sim.w], values: vs, w: sim.w, split: g.x, wall: 1, faces: [a, b], own: !!o.own,
       flat: function () { var v = P.values, mx = -1e9, mn = 1e9; for (var j = 0; j < v.length; j++) { mx = Math.max(mx, v[j]); mn = Math.min(mn, v[j]); } return mx - mn < .45; },
       reset: function () { fresh = true; },
-      step: function (dt) { P.split = o.split(); barsWall(dt); }
+      step: function (dt) {
+        var c = sim.count(kind), k = fresh ? 1 : 1 - Math.exp(-dt / .25);
+        vs[0] += (c[0] / (o.room * o.full) - vs[0]) * k; vs[1] = vs[0];
+        vs[2] += (c[1] / (o.room * o.full) - vs[2]) * k; vs[3] = vs[2];
+        fresh = false;
+      }
     };
     return P;
   }
