@@ -69,14 +69,140 @@
     scent: [['scent', 0, 0, .19]],
     air: [['air', -.058, 0, .125], ['air', .058, 0, .125]]
   };
+  /* A dissolved particle is drawn with its shell of water molecules (Daniel, 9 Dec 2026: "everything that is ionic should have
+     water around it, glucose too ... urea is also supposed to be dissolved in water"): a few water molecules round it, each
+     joined to it by a dotted line, the attraction. A positive ion turns each water molecule's oxygen towards it; a negative
+     ion, and a molecule that forms hydrogen bonds with water (urea, glucose, sucrose), its hydrogens. Gases (oxygen, carbon
+     dioxide, the races' scent and air) have none. Inside a channel or a carrier a particle is drawn bare (`bare`): it leaves
+     its shell to pass. [the side that faces it, how many water molecules, its own half-width and half-height in nm] */
+  var HYD = { mg: ['o', 5, .092, .092], potassium: ['o', 6, .138, .138], nitrate: ['h', 6, .27, .27], phosphate: ['h', 7, .29, .29],
+              urea: ['h', 6, .3, .28], glucose: ['h', 8, .42, .42], sucrose: ['h', 10, .6, .33] }, GAP = .12, DOT = 'rgba(214,240,255,.95)';
+  /* the solute's edge along a line from its centre at angle phi (an ellipse) [nm] */
+  function edgeAt(Hd, phi) { return 1 / Math.sqrt(Math.pow(Math.cos(phi) / Hd[2], 2) + Math.pow(Math.sin(phi) / Hd[3], 2)); }
+  /* where each water molecule of a shell sits [nm], how it is turned, and the two ends of its dotted line: from the solute's
+     edge to the water molecule's inner edge */
+  var SLOTS = {};
+  function slots(name) {
+    if (SLOTS[name]) return SLOTS[name];
+    var Hd = HYD[name], n = Hd[1], ax = Hd[2] + .138 + GAP + .02, ay = Hd[3] + .138 + GAP + .02, at = [];
+    for (var i = 0; i < n; i++) {
+      var f = i / n * TAU + .3, wx = ax * Math.cos(f), wy = ay * Math.sin(f), phi = Math.atan2(wy, wx), r0 = Math.sqrt(wx * wx + wy * wy);
+      at.push({ x: wx, y: wy, phi: phi, a: Hd[0] === 'o' ? phi - Math.PI / 2 : phi + Math.PI / 2, c: Math.cos(phi), s: Math.sin(phi), from: edgeAt(Hd, phi) + .01, to: r0 - .135 });
+    }
+    return (SLOTS[name] = at);
+  }
+  function dotted(g, cx, cy, from, to, k) { g.beginPath(); g.moveTo(cx * from * k, cy * from * k); g.lineTo(cx * to * k, cy * to * k); g.stroke(); }
+  /* the shell as it stands now: the water molecules whose bit is set in `mask` (all of them when mask < 0); `left`: the water
+     a particle leaves at a channel or a carrier, with no dotted lines (no particle is there to hold it) */
+  function shellOf(g, name, edge, alpha, mask, left) {
+    var at = slots(name), on = function (i) { return mask < 0 || (mask >> i) & 1; };
+    if (!left) {
+      g.save(); g.globalAlpha = alpha == null ? 1 : alpha; g.strokeStyle = DOT; g.lineWidth = .026; g.setLineDash([.034, .03]); g.lineCap = 'round';
+      at.forEach(function (w, i) { if (on(i)) dotted(g, w.c, w.s, w.from, w.to, 1); });
+      g.restore();
+    }
+    at.forEach(function (w, i) {
+      if (!on(i)) return;
+      g.save(); g.globalAlpha = alpha == null ? 1 : alpha; g.translate(w.x, w.y); g.rotate(w.a);
+      if (edge) { g.fillStyle = 'rgba(52,38,24,.82)'; MOL.water.forEach(function (q) { g.beginPath(); g.arc(q[1], q[2], q[3] + .034, 0, TAU); g.fill(); }); }
+      MOL.water.forEach(function (q) { ball(g, q[1], q[2], q[3], C[q[0]]); });
+      g.restore();
+    });
+  }
+  /* The water of a shell is not held there for good (Daniel, 9 Dec 2026: "show that random movement of water is being
+     surrounding a particle, then moving out of the surrounding of that particle, so that the students don't think that water
+     basically fully binds the particles ... they understand that water is constantly moving"). About once a second (SW.P),
+     staggered from particle to particle, one water molecule leaves a shell, its dotted line fading as it moves away, while
+     another arrives from the water round it, its line appearing as it takes the place (each move SW.D long, from or to SW.L nm
+     away). A particle that passes through a channel or a carrier leaves its water at the membrane, where it fades (SW.SHED),
+     and on the far side water molecules gather round it again one after another (SW.G apart, each SW.A long).
+     A moving picture gives each particle a clock: `clock` for a particle of a simulation, `clockAt` for one a film moves itself.
+     With no clock (a key, a still), or with Reduce motion, the shell stands whole. */
+  var SW = { P: 1.25, D: .85, L: .46, G: .2, A: .55, SHED: .45 };
+  var RM = global.matchMedia ? global.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  function rnd(k) { var x = Math.sin(k * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x); }
+  function clock(s, i, bare) {
+    var K = s.__sw || (s.__sw = []), w = K[i] || (K[i] = { t: 0, d: 1e9, now: 0, at: -1e9, st: -1e9, bare: false, fresh: false, posed: false, sx: 0, sy: 0, sa: 0 });
+    /* a film that went back in time starts its particles with whole shells; a particle not drawn when it went bare (a carrier
+       that draws it itself) leaves no water behind */
+    if (s.t < w.now) { w.at = -1e9; w.st = -1e9; w.posed = false; }
+    if (w.fresh && s.t > w.st) w.fresh = false;
+    if (bare) { if (!w.bare) { w.st = s.t; w.fresh = true; w.posed = false; } w.at = s.t; }
+    w.bare = !!bare; w.now = s.t; w.t = s.t + i * 2.37; w.d = s.t - w.at;
+    return w;
+  }
+  function clockAt(t, id) { return { t: t + (id || 0) * 2.37, d: 1e9, now: t, at: -1e9, st: -1e9, bare: false }; }
+  function wet(name) { return !!HYD[name]; }
+  /* the order in which water gathers round a particle again: from one side and the other in turn */
+  var ORDER = {};
+  function order(n) {
+    if (ORDER[n]) return ORDER[n];
+    for (var o = [], h = Math.ceil(n / 2), q = 0; q < n; q++) o.push(q % 2 ? h + (q - 1) / 2 : q / 2);
+    return (ORDER[n] = o);
+  }
+  /* a shell of n water molecules now: which stand in it (`mask`), and which are on the move, four numbers each: the slot, how
+     far through its move (0 to 1), what it does (1 leaves in a swap, 2 arrives in a swap, 0 arrives as the water gathers again),
+     and a number that gives it its own path */
+  var MOVE = { mask: 0, list: [] };
+  function moving(n, w) {
+    var full = (1 << n) - 1, gather = (n - 1) * SW.G + SW.A, L = MOVE.list, q, j;
+    L.length = 0; MOVE.mask = full;
+    if (w.d < gather) {
+      var o = order(n); MOVE.mask = 0;
+      for (q = 0; q < n; q++) {
+        var t0 = q * SW.G;
+        if (w.d >= t0 + SW.A) MOVE.mask |= 1 << o[q];
+        else if (w.d >= t0) L.push(o[q], (w.d - t0) / SW.A, 0, q + 101);
+      }
+    } else {
+      var cyc = Math.floor(w.t / SW.P), ph = w.t - cyc * SW.P;
+      /* a swap begins only once the shell is whole again */
+      if (ph < SW.D && w.d - ph >= gather) {
+        j = Math.floor(rnd(cyc) * n);
+        MOVE.mask = full & ~(1 << j);
+        L.push(j, ph / SW.D, 1, cyc, j, ph / SW.D, 2, cyc);
+      }
+    }
+    return L.length || MOVE.mask !== full ? MOVE : null;
+  }
+  /* the water molecules on the move, in the particle's own frame: one leaves along a path of its own, its line fading, and
+     turns as it goes free; then one arrives from the water on the other side, turning towards the particle, its line appearing.
+     The two are never in the same place: the first has gone most of its way before the second comes near */
+  function movers(c, name, mv, u, k, edge, sa) {
+    var at = slots(name), Hd = HYD[name], ws = sprite('water', k * u, edge), Hw = ws.half * u, L = mv.list;
+    c.save();
+    c.strokeStyle = DOT; c.lineWidth = .026 * u; c.setLineDash([.034 * u, .03 * u]); c.lineCap = 'round';
+    for (var m = 0; m < L.length; m += 4) {
+      var sl = at[L[m]], kind = L[m + 2], out = kind === 1, z = L[m + 3], side = rnd(z * 1.7) < .5 ? -1 : 1;
+      var p = kind === 1 ? clamp(L[m + 1] / .55) : kind === 2 ? clamp((L[m + 1] - .45) / .55) : L[m + 1];
+      var go = out ? Math.pow(p, 1.5) : Math.pow(1 - p, 1.5), dev = out ? -side * (.15 + .35 * rnd(z * 2.3)) : side * (.8 + .35 * rnd(z * 2.9));
+      var X = sl.x + SW.L * go * Math.cos(sl.phi + dev), Y = sl.y + SW.L * go * Math.sin(sl.phi + dev), r = Math.sqrt(X * X + Y * Y);
+      var seen = out ? (p < .75 ? 1 : 1 - (p - .75) / .25) : Math.min(1, p / .25), line = out ? Math.max(0, 1 - p / .45) : Math.max(0, (p - .55) / .45);
+      var from = edgeAt(Hd, Math.atan2(Y, X)) + .01, to = r - .135;
+      if (line > 0 && to > from + .02) { c.globalAlpha = sa * line; dotted(c, X / r, Y / r, from, to, u); }
+      if (seen > 0) {
+        c.globalAlpha = sa * seen;
+        c.save(); c.translate(X * u, Y * u); c.rotate(sl.a + (rnd(z * 3.7) - .5) * 3 * go); c.drawImage(ws.cv, -Hw, -Hw, 2 * Hw, 2 * Hw); c.restore();
+      }
+    }
+    c.restore();
+  }
   var CACHE = {};
   /* a molecule as a small picture, made once for each size on the screen, so hundreds can move at 60 frames a second */
-  function sprite(name, px, edge) {
-    var key = name + (edge ? '+@' : '@') + Math.round(px);
+  /* shellA: the shell as faint as a picture's faint water (active transport, the root hair cell), the particle itself whole */
+  /* mask: the shell's water molecules that stand (all of them when it is missing or below 0); left: only the water a particle
+     leaves at a channel or a carrier */
+  function sprite(name, px, edge, bare, shellA, mask, left) {
+    var hyd = HYD[name] && !bare, part = mask != null && mask >= 0;
+    var key = name + (edge ? '+' : '') + (hyd ? '~' + (left ? '%' : shellA == null ? '' : shellA) + (part ? '#' + mask : '') : '') + '@' + Math.round(px);
     if (CACHE[key]) return CACHE[key];
-    var R = name === 'sucrose' ? .66 : name === 'glucose' ? .5 : .33, size = Math.ceil(2 * R * px) + 4;
+    var R = name === 'sucrose' ? .66 : name === 'glucose' ? .5 : .33;
+    if (hyd) R = Math.max(HYD[name][2], HYD[name][3]) + .48;
+    var size = Math.ceil(2 * R * px) + 4;
     var cv = document.createElement('canvas'); cv.width = cv.height = size;
     var g = cv.getContext('2d'); g.translate(size / 2, size / 2); g.scale(px, px);
+    if (hyd) shellOf(g, name, edge, left ? 1 : shellA, part ? mask : -1, left);
+    if (left) return (CACHE[key] = { cv: cv, half: (size / 2) / px });
     if (name === 'sucrose' || name === 'glucose') sugarRing(g, name === 'sucrose');
     else {
       /* `edge`: a thin dark edge round the whole molecule, so that its pale atoms are seen on a pale ground (the cytoplasm of a whole cell) too */
@@ -107,12 +233,29 @@
       one(-.33, .05, .27, 6, .3); one(.36, -.05, .23, 5, -.4);
     } else one(0, 0, .35, 6, .2);
   }
-  /* draw molecule `name` at (x, y), turned by a, at u model units to the nanometre */
-  function mol(c, name, x, y, a, u, alpha, edge) {
-    var T = c.getTransform(), k = T.a, sp = sprite(name, k * u, edge), H = sp.half * u;
+  /* draw molecule `name` at (x, y), turned by a, at u model units to the nanometre; w: its clock, for the water of its shell */
+  function mol(c, name, x, y, a, u, alpha, edge, bare, shellA, w) {
+    var T = c.getTransform(), k = T.a, mv = null;
     if (alpha != null) c.globalAlpha = alpha;
+    var g0 = c.globalAlpha, sa = g0 * (shellA == null ? 1 : shellA);
+    if (w && HYD[name] && !(RM && RM.matches)) {
+      if (!bare) mv = moving(HYD[name][1], w);
+      else {
+        if (w.fresh) { w.sx = x; w.sy = y; w.sa = a; w.posed = true; w.fresh = false; }
+        var f = (w.now - w.st) / SW.SHED;
+        if (w.posed && f >= 0 && f < 1) {
+          /* the water it has left at the membrane, fading there into the water round it */
+          var lf = sprite(name, k * u, edge, false, null, -1, true), Hl = lf.half * u, cl = Math.cos(w.sa), sl = Math.sin(w.sa);
+          c.globalAlpha = sa * (1 - f);
+          c.transform(cl, sl, -sl, cl, w.sx, w.sy); c.drawImage(lf.cv, -Hl, -Hl, 2 * Hl, 2 * Hl); c.setTransform(T);
+          c.globalAlpha = g0;
+        }
+      }
+    }
+    var sp = sprite(name, k * u, edge, bare, shellA, mv ? mv.mask : -1), H = sp.half * u;
     var cs = Math.cos(a), sn = Math.sin(a);
     c.transform(cs, sn, -sn, cs, x, y);
+    if (mv && mv.list.length) movers(c, name, mv, u, k, edge, sa);
     c.drawImage(sp.cv, -H, -H, 2 * H, 2 * H);
     c.setTransform(T);
     if (alpha != null) c.globalAlpha = 1;
@@ -858,7 +1001,7 @@
   }
   function D_rr(c, x, y, w, h, r) { rr(c, x, y, w, h, r); }
 
-  global.MemDraw = { C: C, across: across, mol: mol, ball: ball, rr: rr, ground: ground, frame: frame, arrow: arrow, heat: heat, heatTint: heatTint, concGraph: concGraph, barWall: barWall, slopeOf: slopeOf, bilayer: bilayer, carrier: carrier, channel: channel, mito: mito, mitoEdge: mitoEdge, wallBand: wallBand,
+  global.MemDraw = { C: C, across: across, mol: mol, clock: clock, clockAt: clockAt, wet: wet, ball: ball, rr: rr, ground: ground, frame: frame, arrow: arrow, heat: heat, heatTint: heatTint, concGraph: concGraph, barWall: barWall, slopeOf: slopeOf, bilayer: bilayer, carrier: carrier, channel: channel, mito: mito, mitoEdge: mitoEdge, wallBand: wallBand,
                      plantCell: plantCell, plantGeom: plantGeom, animalCell: animalCell, beaker: beaker, beakerGlass: beakerGlass, bag: bag, seedling: seedling, bagPath: bagPath, polyPath: polyPath, boxPts: boxPts,
                      lerp: lerp, clamp: clamp, ease: ease, seg: seg, mixHex: mixHex, TAU: TAU };
 })(window);

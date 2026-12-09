@@ -388,8 +388,13 @@
         if (v.rings > .01) for (n = 0; n < sim.N; n++) if (sim.K[n] === kW && ring[n] > .02) circle(c, sim.X[n], sim.Y[n], 8, ring[n] * v.rings);
         if (wet > .5) for (n = 0; n < sim.N; n++) if (sim.K[n] === kO && !sim.PK[n]) D.mol(c, 'oxygen', sim.X[n], sim.Y[n], sim.A[n], 20, seg(wet, .5, 1));
         KIND.forEach(function (k, m) {
-          for (n = 0; n < sim.N; n++) if (sim.K[n] === IX[m] && sim.PK[n] !== 2) {
-            D.mol(c, k, sim.X[n], sim.Y[n], sim.A[n], U, 1, true);
+          for (n = 0; n < sim.N; n++) if (sim.K[n] === IX[m]) {
+            /* each ion with its shell of water, faint, so that the many ions of the cytoplasm are never lost among their water (as in
+               active transport); bare inside a carrier, where the carrier itself may draw it (PK 2). Its clock runs there too, so
+               its water gathers round it again when it leaves the carrier (js/mem-draw.js, `clock`) */
+            var bare = !!(sim.TR[n] || sim.PK[n]), w = D.clock(sim, n, bare);
+            if (sim.PK[n] === 2) continue;
+            D.mol(c, k, sim.X[n], sim.Y[n], sim.A[n], U, 1, true, bare, .45, w);
             if (v.ring && (v.ring[0] === k || v.ring[0] === 'all') && v.ring[1] > .01) circle(c, sim.X[n], sim.Y[n], 10.5, v.ring[1]);
           }
         });
@@ -430,7 +435,7 @@
     steps: [
       { t: 0, h: 'Why roots need active transport', p: [['ig', 'The **soil water** holds few **mineral ions**, and the root hair cell holds many.', 'card'], ['ig', 'The rings show each kind, one after another: **nitrate**, **magnesium**, **potassium** and **phosphate** ions.']] },
       { t: 8, h: 'Mineral ions enter', p: [['ig', '**Protein carriers** move the ions into the cell, **against the concentration gradient**, each kind through its own carrier. **Respiration** in the **mitochondria** releases the energy.'], ['ig', 'This is **active transport**.'], ['bey', 'Pumps make the inside of the cell **negative**, so positive magnesium ions can even enter with no active transport. In the exam, write active transport.']] },
-      { t: 22, h: 'The cell has the lower water potential', p: [['ig', 'The ringed ions are **solutes**: the solution in the cell is now more **concentrated** than the soil water.'], ['ig', 'So the absorbed ions **lower the water potential** in the cell.'], ['ib', 'The soil water is **hypotonic** to the cytoplasm, so the net movement of water is into the cell (D2.3.3).']] },
+      { t: 22, h: 'The cell has the lower water potential', p: [['ig', 'The ringed ions are **solutes**: the solution in the cell is now more **concentrated** than the soil water.'], ['ig', 'Dissolved particles lower the water potential. The more particles, the lower it is, whatever they are.'], ['ig', 'So the absorbed ions **lower the water potential** in the cell.'], ['ib', 'The soil water is **hypotonic** to the cytoplasm, so the net movement of water is into the cell (D2.3.3).']] },
       { t: 29, h: 'Water enters', p: [['ig', 'Now the picture shows the water molecules, and a ring marks each one that crosses. Water molecules cross the **partially permeable** membrane in **both directions**; the ions do not.'], ['ig', 'More water molecules enter than leave. This **net movement of water**, from a **higher** to a **lower water potential**, is **osmosis**. Osmosis needs no energy from respiration.'], ['ib', 'Water crosses through **aquaporins**; the membrane is **impermeable** to the ions, so the **solute concentrations** remain different (B2.1.5).']] },
       { t: 41, h: 'Two processes at one membrane', p: [['ig', 'Water enters by **osmosis**, and mineral ions enter by **active transport**.', 'card'], ['ig', 'The cell continues to absorb ions, so the water potential in the cell remains **lower** than in the soil water, and water continues to enter.'], ['ig', 'The water and the ions then move through the root cortex cells to the **xylem**.']] }
     ],

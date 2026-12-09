@@ -16,8 +16,13 @@
   var seg = D.seg, ease = D.ease, lerp = D.lerp, clamp = D.clamp, C = D.C;
 
   /* every particle of a simulation, kind by kind, so a small one is never hidden under a large one */
-  function molsBy(c, s, u, order) {
-    order.forEach(function (nm) { var k = s.kindIx(nm); for (var i = 0; i < s.N; i++) if (s.K[i] === k) D.mol(c, nm, s.X[i], s.Y[i], s.A[i], u); });
+  /* shellA: the water of each shell as faint as the picture's own water (shellA), the particle itself whole on top. Each
+     dissolved particle has its own clock, so the water of its shell keeps changing (js/mem-draw.js, `clock`) */
+  function molsBy(c, s, u, order, shellA) {
+    order.forEach(function (nm) { var k = s.kindIx(nm), wet = D.wet(nm); for (var i = 0; i < s.N; i++) if (s.K[i] === k) {
+      var bare = !!(s.TR[i] || s.PK[i]);
+      D.mol(c, nm, s.X[i], s.Y[i], s.A[i], u, null, null, bare, shellA, wet ? D.clock(s, i, bare) : null);
+    } });
   }
   /* the water round the ions, faint, so that an ion is never lost among the water it moves in */
   function faintWater(c, s, u) { var k = s.kindIx('water'); for (var i = 0; i < s.N; i++) if (s.K[i] === k) D.mol(c, 'water', s.X[i], s.Y[i], s.A[i], u, .4); }
@@ -388,10 +393,10 @@
     lines: [0, 1], sides: 'in',
     M: [0, 7, 14, 24, 32],
     steps: [
-      { t: 0, h: 'Two solutions, one membrane', p: [['ig', 'Here a membrane separates two **sucrose** solutions of **equal volume**: the left solution is dilute, the right solution concentrated.'], ['ib', 'The dilute solution is **hypotonic** to the concentrated solution, which is **hypertonic**. Solutions with equal solute concentrations are **isotonic** (D2.3.2).']] },
+      { t: 0, h: 'Two solutions, one membrane', p: [['ig', 'Here a membrane separates two **sucrose** solutions of **equal volume**: the left solution is dilute, the right solution concentrated.'], ['ig', 'The water around each particle is how it dissolves. Those water molecules swap places all the time; they are not used up.'], ['ib', 'The dilute solution is **hypotonic** to the concentrated solution, which is **hypertonic**. Solutions with equal solute concentrations are **isotonic** (D2.3.2).']] },
       { t: 7, h: 'Water passes, sucrose does not', p: [['ig', 'Small **water molecules** pass through the membrane. **Sucrose** molecules are too large.', 'card'], ['ig', 'Follow the two ringed molecules: water molecules cross **in both directions**.'], ['ib', 'The membrane is **impermeable** to sucrose. In cells, water molecules cross mostly through **aquaporins**, channel proteins for water (B2.1.5).']] },
-      { t: 14, h: 'More water crosses one way', p: [['ig', 'Look at the counts: more water molecules cross from the **dilute** solution to the **concentrated** solution than the other way.'], ['ig', 'This **net movement of water** is **osmosis**.', 'card'], ['ib', 'Water molecules move at **random**, in both directions, but the solute cannot cross. So each second more water molecules cross into the higher **solute concentration** (B2.1.5).']] },
-      { t: 24, h: 'The words for the exam', p: [['ig', 'The dilute solution has a **higher water potential**. The concentrated solution has a **lower water potential**.', 'card'], ['ig', 'Water moves **from higher to lower** water potential.'], ['ib', 'Give the direction with **solute concentration**, never "water concentration": water moves from **hypotonic** to **hypertonic** (D2.3.2). In the 0610 exam, write water potential.'], ['ibhl', '**Water potential** is the **potential energy** of water per unit volume, in kilopascals (**kPa**). Pure water at atmospheric pressure and 20 °C has the value 0, so a solution at atmospheric pressure has a negative value (D2.3.8). Water moves to where its potential energy is lower (D2.3.9).']] }
+      { t: 14, h: 'More water crosses one way', p: [['ig', 'Look at the counts: more water molecules cross from the **dilute** solution to the **concentrated** solution than the other way.'], ['ig', 'Water molecules cross the membrane at **random** in both directions, but the solute cannot cross. So more water moves into the side with more dissolved particles.'], ['ig', 'This **net movement of water** is **osmosis**.', 'card'], ['ib', 'The net movement of water is into the higher **solute concentration** (B2.1.5).']] },
+      { t: 24, h: 'The words for the exam', p: [['ig', 'The dilute solution has a **higher water potential**. The concentrated solution has a **lower water potential**.', 'card'], ['ig', 'Dissolved particles lower the water potential. The more particles, the lower it is, whatever they are.'], ['ig', 'Water moves **from higher to lower** water potential.'], ['ib', 'Give the direction with **solute concentration**, never "water concentration": water moves from **hypotonic** to **hypertonic** (D2.3.2). In the 0610 exam, write water potential.'], ['ibhl', '**Water potential** is the **potential energy** of water per unit volume, in kilopascals (**kPa**). Pure water at atmospheric pressure and 20 °C has the value 0, so a solution at atmospheric pressure has a negative value (D2.3.8). Water moves to where its potential energy is lower (D2.3.9).']] }
     ],
     make: function () {
       var W = 560, H = 340, u = 26, base = { ab: 0, ba: 0, on: false }, CH = Sim.channels(lanes(H), 17, .006, 16, 1), ghosts = [];
@@ -399,7 +404,7 @@
         seed: 21, w: W, h: H, hit: true,
         gate: { x: W / 2, hw: 2.5 * u, lane: CH.lane, /* the first channel is kept for the ringed water molecule while it crosses: one at a time, in single file */
                 pass: function (k, y, dir, s) { return k !== 'water' || ghosts.length && CH.lane(y) === CH.lines[0] ? 0 : CH.pass(y, dir, s); } },
-        kinds: { water: { n: [60, 28], speed: 84, through: 84, keep: [60, 28], r: 5.4 }, sucrose: { n: [3, 15], speed: 22, r: 14, solid: true } }
+        kinds: { water: { n: [60, 28], speed: 84, through: 84, keep: [60, 28], r: 5.4 }, sucrose: { n: [3, 15], speed: 22, r: 22, solid: true } }
       });
       /* the counters start at zero when the step about crossing starts */
       function rules(t, s) {
@@ -445,7 +450,7 @@
               var pw = followW(t), ps = followS(t);
               c.globalAlpha = f;
               D.mol(c, 'water', pw[0], pw[1], t * .8, u);
-              D.mol(c, 'sucrose', ps[0], ps[1], t * .3, u);
+              D.mol(c, 'sucrose', ps[0], ps[1], t * .3, u, null, null, false, null, D.clockAt(t, 3));
               c.strokeStyle = 'rgba(255,245,200,.95)'; c.lineWidth = 2;
               c.beginPath(); c.arc(pw[0], pw[1], 15, 0, D.TAU); c.stroke();
               c.beginPath(); c.arc(ps[0], ps[1], 24, 0, D.TAU); c.stroke();
@@ -627,7 +632,7 @@
       var sim = Sim.make({
         seed: 9, w: W, h: H, hit: true,
         gate: { x: W / 2, hw: 2.5 * u, pass: function () { return 0; } },
-        kinds: { water: { n: [12, 12], speed: 46, r: 4.5 }, nitrate: { n: [4, 15], speed: 34, r: 6.5 } }
+        kinds: { water: { n: [12, 12], speed: 46, r: 4.5 }, nitrate: { n: [4, 15], speed: 34, r: 17 } }
       });
       var clear = keepClear(cx, cy, u, E), now = 0;
       sim.onMove = function (s) { s.ghosts = []; clear(s); var p = ionPos(now); pushAside(s, p[0], p[1], 7.5); };
@@ -659,9 +664,9 @@
               c.fillStyle = rg; c.beginPath(); c.arc(ex, ey, 22, 0, D.TAU); c.fill(); c.restore();
             }
             D.carrier(c, cx, cy, u, shape(t), seg(t, 7.9, 8.5) * (1 - seg(t, 12, 12.8)));
-            faintWater(c, sim, u); molsBy(c, sim, u, ['nitrate']);
+            faintWater(c, sim, u); molsBy(c, sim, u, ['nitrate'], .4);
             var p = ionPos(t), ra = 1 - seg(t, 18, 19);
-            D.mol(c, 'nitrate', p[0], p[1], t * .6, u);
+            D.mol(c, 'nitrate', p[0], p[1], t * .6, u, null, null, true);
             if (ra > 0) { c.strokeStyle = 'rgba(255,245,200,' + (.95 * ra).toFixed(3) + ')'; c.lineWidth = 1.6; c.beginPath(); c.arc(p[0], p[1], 15, 0, D.TAU); c.stroke(); }
             /* against the gradient */
             var a = seg(t, 13, 14.2) * (1 - seg(t, 18, 18.6));

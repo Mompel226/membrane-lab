@@ -58,7 +58,11 @@ the [Plants Lab](https://nlcsbiology.com/plants-lab/).
 
 **Pictures that tell the truth.** The particles are not told where to go. Each one moves at random, and a wall, a
 divider or a membrane lets it cross or not; the numbers on the screen are real counts of the crossings each way. The
-particles are solid: each moves in a straight line until it hits another particle or a wall. Water crosses a cell membrane
+particles are solid: each moves in a straight line until it hits another particle or a wall. Each dissolved particle (an ion,
+a sugar, urea) is drawn with the water round it, and that water keeps changing: about once a second one water molecule leaves
+the particle and another joins it. A particle leaves its water to pass through a channel or a carrier, and water gathers round
+it again on the other side; a gas has none.
+Water crosses a cell membrane
 mostly through channel proteins, and a protein carrier is never open at both ends. In the root hair cell's picture four kinds of
 mineral ion enter, each only through the carrier of its own colour; then the water, and the counters show that more enters than leaves. A large title over each side says
 which has the higher concentration (red) or water potential and which the lower (blue), and a graph under the diffusion boxes

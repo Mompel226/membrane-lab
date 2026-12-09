@@ -177,9 +177,11 @@
         };
         return s;
       }
-      return Sim.make({ seed: 13, w: W, h: H, hit: true,
+      /* urea is drawn with its water (9 Dec 2026), so it is as big as that: seed 1, measured by tools/shell-seeds.mjs, crosses
+         both ways in the first seconds, more of it out of the cell (a middle run) */
+      return Sim.make({ seed: 1, w: W, h: H, hit: true,
         gate: { x: W / 2, hw: 2.5 * u, lane: CHU.lane, pass: function (k, y, dir, q) { return CHU.pass(y, dir, q); } },
-        kinds: { urea: { n: [10, 30], speed: 70, through: 70, keep: [10, 30], r: 7.5 } } });
+        kinds: { urea: { n: [10, 30], speed: 70, through: 70, keep: [10, 30], r: 18 } } });
     }
     var sims = { oxygen: make('oxygen'), urea: make('urea') }, shownNet = {};
     var scene = {
@@ -480,13 +482,33 @@
        other, so each molecule's neighbours change */
     var N = 322, NN = N, COLS = Math.ceil(BW / D0) + 1, ROWS = Math.ceil(BH / D0) + 1;
     var head = new Int32Array(COLS * ROWS), next = new Int32Array(N);
-    for (var j = 0; j < N; j++) pts.push({ x: rnd() * BW - M, y: rnd() * BH - M, a: rnd() * TAU, s: (rnd() - .5) * 1.5 });
+    for (var j = 0; j < N; j++) pts.push({ x: rnd() * BW - M, y: rnd() * BH - M, a: rnd() * TAU, s: (rnd() - .5) * 1.5, go: 0, gx: 0, gy: 0, come: 0, to: -1 });
+    /* The water of a shell is not held there for good (Daniel, 9 Dec 2026: "show that random movement of water is being
+       surrounding a particle, then moving out of the surrounding of that particle, so that the students don't think that water
+       basically fully binds the particles"). About once a second (SWAP s), staggered from particle to particle, one molecule
+       of each shell moves out into the water round it (`go` steps), and a molecule from outside, to one side of it, is drawn
+       in (`come` steps) to take a place in the shell */
+    var SWAP = 1.2, last = {};
+    function swap(sol, R, si) {
+      var a0 = rnd() * TAU, best = -1, bd = 9, near = -1, nd = 1e9, n, m, ex, ey, e, da;
+      for (n = 0; n < NN; n++) {
+        m = pts[n]; ex = m.x - sol.x; ey = m.y - sol.y; e = Math.sqrt(ex * ex + ey * ey);
+        if (m.go > 0 || m.come > 0) continue;
+        da = Math.abs(((Math.atan2(ey, ex) - a0) % TAU + TAU + Math.PI) % TAU - Math.PI);
+        if (e < R + 7) { if (da < bd) { bd = da; best = n; } }
+        else if (e > R + 15 && e < R + 70 && da > .5 && da < 1.4 && e < nd) { nd = e; near = n; }
+      }
+      if (best >= 0) { m = pts[best]; ex = m.x - sol.x; ey = m.y - sol.y; e = Math.sqrt(ex * ex + ey * ey) || 1; m.go = 42; m.gx = ex / e * 1.05; m.gy = ey / e * 1.05; }
+      if (near >= 0) { pts[near].come = 60; pts[near].to = si; }
+    }
     function jostle(jit) {
       var list = solutes(), fl = (FLOW[mode] || 0) / 60, i, p, q;
       head.fill(-1);
       for (i = 0; i < NN; i++) {
         p = pts[i];
         if (jit) { p.x += (rnd() - .5) * jit + fl; p.y += (rnd() - .5) * jit; p.a += p.s / 60; }
+        if (p.go > 0) { p.go--; p.x += p.gx; p.y += p.gy; }
+        if (p.come > 0) p.come--;
         if (p.x < -M) p.x += BW; else if (p.x >= W + M) p.x -= BW;
         if (p.y < -M) p.y += BH; else if (p.y >= H + M) p.y -= BH;
         var id = Math.min(COLS - 1, Math.max(0, Math.floor((p.x + M) / D0))) + Math.min(ROWS - 1, Math.max(0, Math.floor((p.y + M) / D0))) * COLS;
@@ -509,13 +531,15 @@
         }
       }
       /* a dissolved particle pushes the water aside, and holds a shell of water molecules; starch pushes it aside only */
-      list.forEach(function (sol) {
-        var R = sol.r + 13;
+      list.forEach(function (sol, si) {
+        var R = sol.r + 13, cyc = Math.floor((t + si * .43) / SWAP);
+        if (sol.shell && jit && cyc !== last[si]) { last[si] = cyc; swap(sol, R, si); }
         for (var n = 0; n < NN; n++) {
           var m = pts[n], ex = m.x - sol.x, ey = m.y - sol.y, e = Math.sqrt(ex * ex + ey * ey) || .01;
           if (e < R) { m.x = sol.x + ex / e * R; m.y = sol.y + ey / e * R; }
-          /* water is attracted to a dissolved particle, so a whole shell of molecules surrounds it */
-          else if (sol.shell && e < R + 15) { var pull = (e - R) * .22 / e; m.x -= ex * pull; m.y -= ey * pull; }
+          /* water is attracted to a dissolved particle, so a whole shell of molecules surrounds it; one leaving it is not held */
+          else if (sol.shell && m.go <= 0 && e < R + 15) { var pull = (e - R) * .22 / e; m.x -= ex * pull; m.y -= ey * pull; }
+          else if (sol.shell && m.come > 0 && m.to === si) { m.x -= ex / e * 1.1; m.y -= ey / e * 1.1; }
         }
       });
       /* the enzyme is solid: water stays outside it, and outside its cleft's walls */
@@ -565,7 +589,7 @@
         rg.addColorStop(0, 'rgba(255,240,190,.34)'); rg.addColorStop(1, 'rgba(255,240,190,0)');
         c.fillStyle = rg; c.beginPath(); c.arc(q.x, q.y, 62, 0, TAU); c.fill(); c.restore();
       });
-      dg.rings.forEach(function (q, n) { D.mol(c, 'glucose', q.x, q.y, (q.ang || 0) + (q.starch ? .2 * Math.sin(q.j * 1.3) : 0), u); });
+      dg.rings.forEach(function (q, n) { D.mol(c, 'glucose', q.x, q.y, (q.ang || 0) + (q.starch ? .2 * Math.sin(q.j * 1.3) : 0), u, null, null, true); });
       if (dg.flash > 0) {
         /* the enzyme cuts the bond */
         c.save(); c.globalCompositeOperation = 'lighter';
@@ -585,17 +609,20 @@
           if (dg) drawEnzyme(c);
           var drawn = [];
           for (var n = 0; n < NN; n++) {
-            var p = pts[n], a = p.a, hug = -1;
-            /* a molecule beside a dissolved particle is in its shell, and turns towards it */
+            var p = pts[n], a = p.a, h = 0, ha = 0, al;
+            /* a molecule beside a dissolved particle is in its shell, and turns towards it; as it moves out of the shell it
+               fades and turns free, and a molecule joining a shell brightens and turns towards the particle */
             for (var i = 0; i < shells.length; i++) {
-              var dx = p.x - shells[i].x, dy = p.y - shells[i].y, R = shells[i].r + 13;
-              if (dx * dx + dy * dy < (R + 7) * (R + 7)) { hug = i; a = Math.atan2(dy, dx) + Math.PI / 2 + (shells[i].k === 'mg' ? Math.PI : 0); }
+              var dx = p.x - shells[i].x, dy = p.y - shells[i].y, R = shells[i].r + 13, hi = clamp((R + 14 - Math.sqrt(dx * dx + dy * dy)) / 9);
+              if (hi > h) { h = hi; ha = Math.atan2(dy, dx) + Math.PI / 2 + (shells[i].k === 'mg' ? Math.PI : 0); }
             }
+            if (h > 0) a += (((ha - a) % TAU + TAU + Math.PI) % TAU - Math.PI) * h;
+            al = .45 + .55 * h;
             /* the enzyme is dissolved too: a shell of water molecules covers its surface */
-            if (dg && hug < 0 && inEnzyme(p.x, p.y, 19)) { hug = 0; a = Math.atan2(p.y - ENZ.y, p.x - ENZ.x) + Math.PI / 2; }
-            drawn.push({ x: p.x, y: p.y, a: a, hug: hug });
+            if (dg && h === 0 && inEnzyme(p.x, p.y, 19)) { al = 1; a = Math.atan2(p.y - ENZ.y, p.x - ENZ.x) + Math.PI / 2; }
+            drawn.push({ x: p.x, y: p.y, a: a, al: al });
           }
-          drawn.forEach(function (m) { D.mol(c, 'water', m.x, m.y, m.a, u, m.hug < 0 ? .45 : 1); });
+          drawn.forEach(function (m) { D.mol(c, 'water', m.x, m.y, m.a, u, m.al); });
           /* the hydrogen bonds: dashed, in the gaps between the molecules, breaking and forming */
           c.strokeStyle = 'rgba(214,240,255,.95)'; c.lineWidth = 1.5; c.setLineDash([2.4, 2.6]);
           c.beginPath();
@@ -618,7 +645,7 @@
             var rg = c.createRadialGradient(q.x, q.y, 2, q.x, q.y, q.r + 8);
             rg.addColorStop(0, 'rgba(255,240,190,.42)'); rg.addColorStop(1, 'rgba(255,240,190,0)');
             c.fillStyle = rg; c.beginPath(); c.arc(q.x, q.y, q.r + 8, 0, TAU); c.fill(); c.restore();
-            D.mol(c, q.k, q.x, q.y, t * .25 + i, u);
+            D.mol(c, q.k, q.x, q.y, t * .25 + i, u, null, null, true);
           });
         });
       },
@@ -697,7 +724,7 @@
       var nL = eq ? 44 : 60, nR = eq ? 44 : 28, sL = eq ? 10 : 3, sR = eq ? 10 : 15;
       return Sim.make({ seed: eq ? 17 : 21, w: W, h: H, hit: true,
         gate: { x: W / 2, hw: 2.5 * u, lane: CH.lane, pass: function (k, y, dir, q) { return k === 'water' ? CH.pass(y, dir, q) : 0; } },
-        kinds: { water: { n: [nL, nR], speed: 84, through: 84, keep: [nL, nR], r: 5.4 }, sucrose: { n: [sL, sR], speed: 22, r: 14, solid: true } } });
+        kinds: { water: { n: [nL, nR], speed: 84, through: 84, keep: [nL, nR], r: 5.4 }, sucrose: { n: [sL, sR], speed: 22, r: 22, solid: true } } });
     }
     var sims = { a: make(false), b: make(true) };
     function cur() { return same ? sims.b : sims.a; }
@@ -802,7 +829,9 @@
          bag, from `from` to `to`. A bag of sucrose solution ends firm under its own pressure; a bag of water goes on emptying */
       in: { seed: 53, label: 'bag of sucrose solution, in water', nL: 104, nR: 16, sL: 0, sR: 8, liquid: ['rgba(120,200,240,.38)', 'rgba(60,150,210,.56)'], bag: null, from: .4, to: 1, net: 1, move: 58, half: 2.4 },
       out: { seed: 28, label: 'bag of water, in sucrose solution', nL: 22, nR: 90, sL: 8, sR: 0, liquid: ['rgba(240,200,120,.42)', 'rgba(205,148,66,.62)'], bag: ['rgba(190,226,246,.72)', 'rgba(150,204,236,.72)', 'rgba(104,166,208,.82)'], from: .92, to: .08, net: -1, move: 80, half: 2.4 },
-      same: { seed: 131, label: 'the same solution in both', nL: 56, nR: 56, sL: 6, sR: 6, liquid: ['rgba(240,200,120,.42)', 'rgba(205,148,66,.62)'], bag: null, from: .62, to: .62, net: 0, move: 1, half: 3.4 },
+      /* `same`: seed 115 (tools/shell-seeds.mjs, 9 Dec 2026, when sucrose became as big as it is drawn with its water): as many
+         cross each way through the first seconds, as in the bag */
+      same: { seed: 115, label: 'the same solution in both', nL: 56, nR: 56, sL: 6, sR: 6, liquid: ['rgba(240,200,120,.42)', 'rgba(205,148,66,.62)'], bag: null, from: .62, to: .62, net: 0, move: 1, half: 3.4 },
       bag: { seed: 2, label: 'a model of a cell', nL: 56, nR: 56, sL: 6, sR: 6, liquid: ['rgba(240,200,120,.42)', 'rgba(205,148,66,.62)'], bag: null, from: .62, to: .62, net: 0, move: 1, half: 3.4, model: true }
     };
     function make(k) {
@@ -822,7 +851,7 @@
           }
           return l >= 0 && Math.abs(l - y) <= a && q.laneRoom(l, dir, 11) ? 1 : 0;
         } },
-        kinds: { water: { n: [f.nL, f.nR], speed: 80, through: 50, r: 3.4 }, sucrose: { n: [f.sL, f.sR], speed: 16, r: 9, solid: true } } });
+        kinds: { water: { n: [f.nL, f.nR], speed: 80, through: 50, r: 3.4 }, sucrose: { n: [f.sL, f.sR], speed: 16, r: 14, solid: true } } });
     }
     var sims = {};
     function build(k) { return make(k); }
@@ -916,7 +945,7 @@
           var sm = sims[setup];
           ['sucrose', 'water'].forEach(function (nm) {
             var kk = sm.kindIx(nm);
-            for (var q = 0; q < sm.N; q++) if (sm.K[q] === kk) D.mol(c, nm, LX + LR - sm.X[q], LY - LR + sm.Y[q], sm.A[q], u);
+            for (var q = 0; q < sm.N; q++) if (sm.K[q] === kk) D.mol(c, nm, LX + LR - sm.X[q], LY - LR + sm.Y[q], sm.A[q], u, null, null, false, null, nm === 'sucrose' ? D.clock(sm, q, false) : null);
           });
           /* each water molecule passing through a pore is ringed, so the crossings can be seen and compared; its ring fades as it goes on */
           c.strokeStyle = 'rgb(255,240,190)'; c.lineWidth = 1.5;
@@ -1127,7 +1156,7 @@
     var W = 560, H = 340, u = 26, cx = W / 2, cy = H / 2, E = { x: W + 120, y: H + 96, r: 300 }, T = 0, cycle = 6, moved = 0, on = true, ph = 0;
     var sim = Sim.make({ seed: 9, w: W, h: H, hit: true,
       gate: { x: W / 2, hw: 2.5 * u, pass: function () { return 0; } },
-      kinds: { water: { n: [12, 12], speed: 46, r: 4.5 }, nitrate: { n: [4, 15], speed: 34, r: 6.5 } } });
+      kinds: { water: { n: [12, 12], speed: 46, r: 4.5 }, nitrate: { n: [4, 15], speed: 34, r: 17 } } });
     var clear = MF.keepClear(cx, cy, u, E);
     sim.onMove = function (s) { s.ghosts = []; clear(s); var q = ionAt(ph); if (q[0] > -10 && q[0] < W + 10) MF.pushAside(s, q[0], q[1], 7.5); };
     sim.onMove.shapes = clear.shapes;
@@ -1177,11 +1206,11 @@
             }
           }
           D.carrier(c, cx, cy, u, shape(p), on ? seg(p, .36, .42) * (1 - seg(p, .52, .6)) : 0);
-          MF.faintWater(c, sim, u); molsBy(c, sim, u, ['nitrate']);
+          MF.faintWater(c, sim, u); molsBy(c, sim, u, ['nitrate'], .4);
           /* the next ion comes into the picture (it appears on the left, as the one it joins), and the last one has left it */
           var q = ionAt(p), vis = seg(p, 0, .04);
           c.globalAlpha = vis;
-          D.mol(c, 'nitrate', q[0], q[1], T * .6, u);
+          D.mol(c, 'nitrate', q[0], q[1], T * .6, u, null, null, true);
           c.strokeStyle = 'rgba(255,245,200,.95)'; c.lineWidth = 1.6; c.beginPath(); c.arc(q[0], q[1], 15, 0, TAU); c.stroke();
           c.globalAlpha = 1;
         });
@@ -1296,7 +1325,7 @@
       diff: Sim.make({ seed: 1, w: W, h: H, hit: true, gate: { x: W / 2, hw: 2.5 * u, pass: function () { return .4; } },
         kinds: { oxygen: { n: [34, 8], speed: 62, through: 62, keep: [34, 8], r: 5 } } }),
       osmo: Sim.make({ seed: 21, w: W, h: H, hit: true, gate: { x: W / 2, hw: 2.5 * u, lane: CH.lane, pass: function (k, y, dir, q) { return k === 'water' ? CH.pass(y, dir, q) : 0; } },
-        kinds: { water: { n: [60, 28], speed: 84, through: 84, keep: [60, 28], r: 5.4 }, sucrose: { n: [3, 15], speed: 22, r: 14, solid: true } } })
+        kinds: { water: { n: [60, 28], speed: 84, through: 84, keep: [60, 28], r: 5.4 }, sucrose: { n: [3, 15], speed: 22, r: 22, solid: true } } })
     };
     var car = carrierScene();
     var TXT = {
