@@ -60,14 +60,17 @@ the [Plants Lab](https://nlcsbiology.com/plants-lab/).
 divider or a membrane lets it cross or not; the numbers on the screen are real counts of the crossings each way. The
 particles are solid: each moves in a straight line until it hits another particle or a wall. Each dissolved particle (an ion,
 a sugar, urea) is drawn with the water round it, and that water keeps changing: about once a second one water molecule leaves
-the particle and another joins it. A particle leaves its water to pass through a channel or a carrier, and water gathers round
-it again on the other side; a gas has none.
+the particle and another joins it, each joined to it by a dotted line while it is there (in Water, the solvent too). A particle
+leaves its water to pass through a channel or a carrier, and water gathers round it again on the other side; a gas has none. A
+plant cell in a dilute solution is plump, its wall pressed a little outwards (turgid); in a concentrated one the relaxed wall
+sags a little inwards with the cell membrane still against it (flaccid), until the membrane leaves the wall (plasmolysed).
 Water crosses a cell membrane
 mostly through channel proteins, and a protein carrier is never open at both ends. In the root hair cell's picture four kinds of
 mineral ion enter, each only through the carrier of its own colour; then the water, and the counters show that more enters than leaves. A large title over each side says
 which has the higher concentration (red) or water potential and which the lower (blue), and a graph under the diffusion boxes
-shows each closed box level at its own concentration, with the drop exactly at the divider; as the divider lifts, the step
-becomes the concentration gradient, one slope that becomes flat. In the races of station 3 the wall is metal bars with gaps,
+shows each closed box level at its own concentration, with the drop exactly at the divider; once the divider lifts, the graph
+always holds exactly the scent counted on each side: it stays a step until a scent particle crosses, then becomes the
+concentration gradient, a wave that spreads as more cross and becomes flat. In the races of station 3 the wall is metal bars with gaps,
 which the particles pass through anywhere along it, with the same room on each side; the thickness of the wall is the
 distance. The graph under each box counts the scent in the wall's gaps per area, as in the boxes, so it falls gently through
 a thick wall and steeply across a thin one, and it is red on the box's higher side and blue on its lower side for as long as

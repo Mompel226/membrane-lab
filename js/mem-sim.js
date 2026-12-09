@@ -362,40 +362,88 @@
     return { lines: lines, lane: near, pass: function (y, dir, sim) { var l = near(y); return l < 0 ? lipid : Math.abs(l - y) <= mouth * (enter || 1) && sim.laneRoom(l, dir, gap || 16) ? 1 : 0; } };
   }
 
-  /* The concentration of one kind of particle across the box, for a graph under the picture (Daniel, 25 Nov 2026: "a
-     gradient is kind of like a slope"). Each particle counts as a small spread-out piece (a gaussian, folded back at
-     the walls, so nothing is lost outside the box): a few dozen particles still give a smooth curve, and the curve is
-     steadied over time as an eye would read it. While a wall stands (`split()` gives its x, or null) the two sides are
-     worked out apart, and the curve has a point on each face of the wall, so it drops AT the wall (Daniel, 2 Dec 2026, of
-     the diffusion film's divider: "a very big steep drop in the concentration … that divider then is not doing a good
-     job": the drop began 20 px before the divider, between two of the evenly spaced points, and after the lift the
-     steadied curve kept the divider's step for a second).
-     A divider that lifts (`open()`: 0 closed, 1 gone): while it is closed, each box's concentration is its particles
-     over its volume, as its counter says, so each side is level (before, the first random places of 26 particles drew a
-     hump, and its low end near the wall turned blue); the curve of the one box is kept as well, starting from the one that
-     those two levels give, and as the divider opens the curve drawn passes from the two boxes to the one box, so the step
-     melts into the slope while the divider lifts, with no jump when it leaves the box.
-     A wall of bars (the gate's `bars`: station 3's races, where the wall's thickness is the distance): the curve is the
-     concentration per area, so a particle in the wall's gaps counts for the share of the box's height that a particle's
-     middle can reach there, not the whole height (Daniel, 4 Dec 2026, "Yes, mend it", of the doorway those races had then:
-     each slice of the box had been counted, so the curve fell inside the long doorway of the Distance race). Each box is
-     worked out apart, folded back where its particles' middles turn (folded at the walls themselves, each box's curve fell
-     by up to 30 % near its wall); the wall's own curve bends, near each end, to meet the face of the box there, so the
-     concentration falls through the wall with no step: across a thin wall the drop is as wide as the wall, through a thick
-     one it is the gentler gradient of the longer distance. `own`: each box's graph is coloured by its own two sides
-     (MemDraw.heatKs; Daniel, 5 Dec 2026, of the races of that morning: "the less steep seems to reach equilibrium faster").
-     o = { full: particles per px that count as 1, n?, sigma?, tau?, split?, open?, own? }; values[i] at xs[i]; wall: the
-     share of the curve drawn that is still the two boxes apart (1 while the wall is closed, 0 without a wall); faces: the
-     two faces of a wall of bars, or null. */
+  /* The diffusion box's graph (station 1's picture and its film), tied to the scent counted on each side of the box's middle
+     (Daniel, 9 Dec 2026, of the curve before, which rose on the left as the divider lifted and showed scent past the divider
+     before any had crossed: "if it's actually linked to the number of particles shown above, which it should"; then, of a graph
+     of bars drawn for him: "I liked the wave-like motion. It really showed a clear gradient. So do not use histograms").
+     While the divider is shut, each side is level at its particles over its width. Once it opens, the curve is the spreading
+     of the scent from the left half of a closed box (diffusion, the box's ends being walls) at the one stage that leaves exactly
+     the counted share of it on the right: the step until a particle crosses, then a wave that spreads as more cross, never
+     higher on the left than at the start, flat when the two sides hold the same; with more on the right than on the left, the
+     same curve turned round. The curve moves towards that in about a quarter of a second, so a crossing shows as a small quick
+     change, not a jump, and a few crossings close together are followed at once (at half a second the curve was 13 % behind
+     the scent drawn after three crossings in a row: check AD). (Until 9 Dec each particle counted as a spread-out piece 52 px wide, steadied over 1.4 s, and as the divider opened
+     the curve passed from the two levels to that: it rose on the left as scent left it, the particles' chance bunching, and
+     showed scent past the divider before any had crossed.)
+     o = { full: particles per px that count as 1, mid: the middle's x, split?: the divider's x while it stands, open?: 0 shut …
+     1 gone }; values[i] at xs[i] (two of them either side of the middle, for the step). */
+  var SPREADS = {};
+  function wave(sim, kind, o) {
+    var w = sim.w, mid = o.mid, i, xs = [];
+    for (i = 0; i <= 56; i++) if (Math.abs(w * i / 56 - mid) > 1) xs.push(w * i / 56);
+    xs.push(mid - .01, mid + .01); xs.sort(function (a, b) { return a - b; });
+    var M = xs.length, vs = new Float32Array(M), aim = new Float32Array(M), fresh = true, made = '';
+    function erf(x) { var t = 1 / (1 + .3275911 * Math.abs(x)), y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - .284496736) * t + .254829592) * t * Math.exp(-x * x); return x >= 0 ? y : -y; }
+    function Phi(z) { return .5 * (1 + erf(z / Math.SQRT2)); }
+    /* the scent at x where, at the start, the part from 0 to m was full (1) and the rest empty, once spread s px (by images: the
+       box's two ends are walls) */
+    function at(x, m, s) { if (s < .01) return x < m ? 1 : 0; for (var v = 0, k = -3; k <= 3; k++) v += Phi((m - x + 2 * k * w) / s) - Phi((-m - x + 2 * k * w) / s); return v; }
+    /* the spread that leaves the share f past m: a table of spreads from 0 to three boxes, made once for each box, read backwards */
+    function spread(f, m) {
+      var key = w + ':' + m, T = SPREADS[key], j;
+      if (!T) {
+        T = SPREADS[key] = [];
+        for (var s = 0; s <= 3 * w; s += s < 40 ? 1 : 4) { for (var sum = 0, x = m + 1; x < w; x += 2) sum += 2 * at(x, m, s); T.push([s, sum / m]); }
+      }
+      if (f <= 0) return 0;
+      for (j = 1; j < T.length; j++) if (T[j][1] >= f) { var p = T[j - 1], q = T[j]; return p[0] + (q[0] - p[0]) * (f - p[1]) / Math.max(1e-9, q[1] - p[1]); }
+      return 3 * w;
+    }
+    spread(.1, mid);
+    var P = {
+      xs: xs, values: vs, w: w, split: null, wall: 0, faces: null,
+      flat: function () { var v = P.values, mx = -1e9, mn = 1e9; for (var j = 0; j < v.length; j++) { mx = Math.max(mx, v[j]); mn = Math.min(mn, v[j]); } return mx - mn < .45; },
+      reset: function () { fresh = true; made = ''; },
+      step: function (dt) {
+        var split = o.split ? o.split() : null, op = split == null ? 1 : o.open ? Math.max(0, Math.min(1, o.open())) : 0;
+        var c = sim.count(kind), key = c[0] + ':' + c[1] + ':' + (op > 0 ? 1 : 0);
+        if (key !== made) {
+          made = key;
+          if (op <= 0) for (i = 0; i < M; i++) aim[i] = xs[i] < mid ? c[0] / mid / o.full : c[1] / (w - mid) / o.full;
+          else {
+            var n = c[0] + c[1], f = n ? c[1] / n : 0, s;
+            if (f <= .5) { s = spread(f, mid); for (i = 0; i < M; i++) aim[i] = n / (mid * o.full) * at(xs[i], mid, s); }
+            else { s = spread(1 - f, w - mid); for (i = 0; i < M; i++) aim[i] = n / ((w - mid) * o.full) * at(w - xs[i], w - mid, s); }
+          }
+        }
+        var k = fresh ? 1 : 1 - Math.exp(-dt / .25);
+        for (i = 0; i < M; i++) vs[i] += (aim[i] - vs[i]) * k;
+        fresh = false;
+        P.split = split; P.wall = split == null ? 0 : 1 - op;
+      }
+    };
+    return P;
+  }
+
+  /* The concentration of scent across each of station 3's races: two boxes and the wall of bars between them, for a graph
+     under the picture (Daniel, 25 Nov 2026: "a gradient is kind of like a slope"). Each particle counts as a small spread-out
+     piece (a gaussian, folded back where its middle turns, so nothing is lost outside its box): a few dozen particles still
+     give a smooth curve, and the curve is steadied over time as an eye would read it. The curve is the concentration per area,
+     so a particle in the wall's gaps counts for the share of the box's height that a particle's middle can reach there, not
+     the whole height (Daniel, 4 Dec 2026, "Yes, mend it", of the doorway those races had then: each slice of the box had been
+     counted, so the curve fell inside the long doorway of the Distance race). Each box is worked out apart, folded back where
+     its particles' middles turn (folded at the walls themselves, each box's curve fell by up to 30 % near its wall); the
+     wall's own curve bends, near each end, to meet the face of the box there, so the concentration falls through the wall
+     with no step: across a thin wall the drop is as wide as the wall, through a thick one it is the gentler gradient of the
+     longer distance. `own`: each box's graph is coloured by its own two sides (MemDraw.heatKs; Daniel, 5 Dec 2026, of the
+     races of that morning: "the less steep seems to reach equilibrium faster").
+     o = { full: particles per px that count as 1, split: the wall's middle, n?, sigma?, tau?, own? }; the simulation's gate is
+     the wall of bars (raceWall); values[i] at xs[i]; faces: the wall's two faces. */
   function profile(sim, kind, o) {
     var n = o.n || 29, w = sim.w, sg = o.sigma || 34, tau = o.tau || .7, ki = sim.kindIx(kind), base = [], i;
     for (i = 0; i < n; i++) base.push(w * i / (n - 1));
-    var norm = 1 / (sg * Math.sqrt(2 * Math.PI) * o.full), fresh = true, made = '';
-    /* the one box's curve is folded back where a particle's middle turns at the end walls, its radius in from them (folded at the
-       walls themselves, the curve fell 12 % at each end of a box where the particles were evenly spread) */
+    var norm = 1 / (sg * Math.sqrt(2 * Math.PI) * o.full), fresh = true, gd = sim.gate, dw = null, fsh = null;
     var e0 = Math.max(3, (sim.RK && sim.RK[ki]) || 0), e1 = w - e0;
-    /* vW, fW: the two sides apart (fW: at each face of the wall); vF, fF: the one box (fF: where the wall stands) */
-    var vW = new Float32Array(n), vF = new Float32Array(n), rW = new Float32Array(n), rF = new Float32Array(n), fW = [0, 0], rWF = [0, 0], fF = 0;
     function g(d) { d /= sg; return Math.exp(-d * d / 2); }
     /* a gaussian folded back at lo and at hi as often as it reaches them, so none of it is lost outside lo–hi, however narrow */
     function fold(x, p, lo, hi) {
@@ -404,7 +452,6 @@
       return s;
     }
     /* a wall of bars (see the head of this function): its faces a and b; dL, dR: where a particle's middle turns at them */
-    var gd = sim.gate && sim.gate.bars ? sim.gate : null, dw = null, fsh = null;
     function barsWall(dt) {
       var rd = (sim.RK && sim.RK[ki]) || 0, a = gd.x - gd.hw, b = gd.x + gd.hw, dL = a - rd, dR = b + rd, j;
       /* a particle in the wall stands for the share of the box's height where a particle's middle can be there, not the whole */
@@ -450,61 +497,11 @@
       }
       P.xs = xs; P.values = dw.vs; P.wall = 1; P.faces = dw.faces; P.own = !!o.own;
     }
-    /* the one box's curve that two levels give: at each place, the share of a gaussian over each side */
-    function fromLevels(split, mean) {
-      var at = function (x) { for (var p = e0 + 1, sum = 0; p < e1; p += 2) sum += mean[p >= split ? 1 : 0] * o.full * 2 * (g(x - p) + g(x - (2 * e0 - p)) + g(x - (2 * e1 - p))); return sum * norm; };
-      for (i = 0; i < n; i++) vF[i] = at(base[i]);
-      fF = at(split);
-    }
     var P = {
-      xs: base, values: vF, w: w, split: null, wall: 0, faces: null,
-      /* flat: the ups and downs of a few particles, not a slope (MemDraw.slopeOf uses the same .45) */
+      xs: base, values: new Float32Array(n), w: w, split: null, wall: 0, faces: null,
       flat: function () { var v = P.values, mx = -1e9, mn = 1e9; for (var j = 0; j < v.length; j++) { mx = Math.max(mx, v[j]); mn = Math.min(mn, v[j]); } return mx - mn < .45; },
       reset: function () { fresh = true; },
-      step: function (dt) {
-        var split = o.split ? o.split() : null, walled = split != null, lifts = walled && !!o.open;
-        if (walled && !lifts && gd) { P.split = split; barsWall(dt); return; }
-        var op = !walled ? 1 : lifts ? Math.max(0, Math.min(1, o.open())) : 0, closed = lifts && op <= 0, one = !walled || (lifts && !closed);
-        var rFF = 0, cnt = [0, 0];
-        for (i = 0; i < n; i++) rW[i] = rF[i] = 0;
-        rWF[0] = rWF[1] = 0;
-        for (var q = 0; q < sim.N; q++) {
-          if (sim.K[q] !== ki) continue;
-          var px = sim.X[q];
-          if (one) {
-            for (i = 0; i < n; i++) rF[i] += g(base[i] - px) + g(base[i] - (2 * e0 - px)) + g(base[i] - (2 * e1 - px));
-            if (walled) rFF += g(split - px) + g(split - (2 * e0 - px)) + g(split - (2 * e1 - px));
-          }
-          if (walled) {
-            var right = px >= split, lo = right ? split : 0, hi = right ? w : split;
-            cnt[right ? 1 : 0]++;
-            if (lifts) continue;
-            for (i = 0; i < n; i++) if ((base[i] >= split) === right) rW[i] += g(base[i] - px) + g(base[i] - (2 * lo - px)) + g(base[i] - (2 * hi - px));
-            rWF[right ? 1 : 0] += g(split - px) + g(split - (2 * lo - px)) + g(split - (2 * hi - px));
-          }
-        }
-        var a = fresh ? 1 : 1 - Math.exp(-dt / tau);
-        if (lifts) {
-          /* each side level at its particles over its volume; while it is closed, the one box's curve that those levels give */
-          var mean = [cnt[0] / Math.max(1, split) / o.full, cnt[1] / Math.max(1, w - split) / o.full], k = fresh ? 1 : 1 - Math.exp(-dt / .3);
-          for (i = 0; i < n; i++) vW[i] += (mean[base[i] >= split ? 1 : 0] - vW[i]) * k;
-          fW[0] += (mean[0] - fW[0]) * k; fW[1] += (mean[1] - fW[1]) * k;
-          if (closed && (fresh || made !== cnt.join())) { fromLevels(split, mean); made = cnt.join(); }
-        } else if (walled) {
-          for (i = 0; i < n; i++) vW[i] += (rW[i] * norm - vW[i]) * a;
-          fW[0] += (rWF[0] * norm - fW[0]) * a; fW[1] += (rWF[1] * norm - fW[1]) * a;
-        }
-        if (one) { for (i = 0; i < n; i++) vF[i] += (rF[i] * norm - vF[i]) * a; if (walled) fF += (rFF * norm - fF) * a; }
-        fresh = false;
-        var m = walled ? 1 - op : 0;
-        P.split = split; P.wall = m;
-        if (!walled) { P.xs = base; P.values = vF; return; }
-        var xs = [], vs = [];
-        for (i = 0; i < n; i++) if (base[i] < split - .5) { xs.push(base[i]); vs.push(m * vW[i] + (1 - m) * vF[i]); }
-        xs.push(split - .01, split + .01); vs.push(m * fW[0] + (1 - m) * fF, m * fW[1] + (1 - m) * fF);
-        for (i = 0; i < n; i++) if (base[i] > split + .5) { xs.push(base[i]); vs.push(m * vW[i] + (1 - m) * vF[i]); }
-        P.xs = xs; P.values = vs;
-      }
+      step: function (dt) { P.split = o.split(); barsWall(dt); }
     };
     return P;
   }
@@ -536,5 +533,5 @@
     return { d: cols * BAR.w + (cols - 1) * BAR.gap, bars: bars };
   }
 
-  global.MemSim = { make: function (o) { return new Sim(o); }, Track: Track, rng: rng, DT: DT, channels: channels, profile: profile, raceWall: raceWall, freeShare: freeShare };
+  global.MemSim = { make: function (o) { return new Sim(o); }, Track: Track, rng: rng, DT: DT, channels: channels, profile: profile, wave: wave, raceWall: raceWall, freeShare: freeShare };
 })(window);

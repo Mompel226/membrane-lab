@@ -40,8 +40,9 @@
     });
     var ringI = 54;
     sim.onMove = function (s) { s.trail.push(s.X[ringI], s.Y[ringI]); if (s.trail.length > 150) s.trail.splice(0, 2); };
-    /* the concentration of scent across the box: 1 is the left box at the start. While the divider stands, the boxes are apart */
-    var prof = Sim.profile(sim, 'scent', { full: 26 / (W / 2), sigma: 52, tau: 1.4, split: function () { return dv.r < H ? W / 2 : null; }, open: function () { return dv.r / H; } });
+    /* the concentration of scent across the box: 1 is the left box at the start. It holds exactly the scent counted on each side
+       (MemSim.wave): while the divider stands each box is level, and it changes only as particles cross */
+    var prof = Sim.wave(sim, 'scent', { full: 26 / (W / 2), mid: W / 2, split: function () { return dv.r < H ? W / 2 : null; }, open: function () { return dv.r / H; } });
     prof.step(0);
     function reset() { sim.reset(); lifted = false; dv.r = 0; dv.bal = false; dv.since = 0; prof.reset(); prof.step(0); }
     function lift() { lifted = true; }
@@ -489,6 +490,8 @@
        of each shell moves out into the water round it (`go` steps), and a molecule from outside, to one side of it, is drawn
        in (`come` steps) to take a place in the shell */
     var SWAP = 1.2, last = {};
+    /* where each particle's drawn edge is, from its middle [px at u 72]: a dotted line starts there */
+    var EDGE = { glucose: 27, urea: 23, mg: 9 };
     function swap(sol, R, si) {
       var a0 = rnd() * TAU, best = -1, bd = 9, near = -1, nd = 1e9, n, m, ex, ey, e, da;
       for (n = 0; n < NN; n++) {
@@ -609,20 +612,31 @@
           if (dg) drawEnzyme(c);
           var drawn = [];
           for (var n = 0; n < NN; n++) {
-            var p = pts[n], a = p.a, h = 0, ha = 0, al;
+            var p = pts[n], a = p.a, h = 0, ha = 0, hs = -1, al;
             /* a molecule beside a dissolved particle is in its shell, and turns towards it; as it moves out of the shell it
                fades and turns free, and a molecule joining a shell brightens and turns towards the particle */
             for (var i = 0; i < shells.length; i++) {
               var dx = p.x - shells[i].x, dy = p.y - shells[i].y, R = shells[i].r + 13, hi = clamp((R + 14 - Math.sqrt(dx * dx + dy * dy)) / 9);
-              if (hi > h) { h = hi; ha = Math.atan2(dy, dx) + Math.PI / 2 + (shells[i].k === 'mg' ? Math.PI : 0); }
+              if (hi > h) { h = hi; hs = i; ha = Math.atan2(dy, dx) + Math.PI / 2 + (shells[i].k === 'mg' ? Math.PI : 0); }
             }
             if (h > 0) a += (((ha - a) % TAU + TAU + Math.PI) % TAU - Math.PI) * h;
             al = .45 + .55 * h;
             /* the enzyme is dissolved too: a shell of water molecules covers its surface */
             if (dg && h === 0 && inEnzyme(p.x, p.y, 19)) { al = 1; a = Math.atan2(p.y - ENZ.y, p.x - ENZ.x) + Math.PI / 2; }
-            drawn.push({ x: p.x, y: p.y, a: a, al: al });
+            drawn.push({ x: p.x, y: p.y, a: a, al: al, h: h, s: hs });
           }
           drawn.forEach(function (m) { D.mol(c, 'water', m.x, m.y, m.a, u, m.al); });
+          /* the attraction between each water molecule of a shell and its particle, dotted as in every other picture of the lab
+             (Daniel, 9 Dec 2026: "you should actually show the bonds as little lines that occur with the glucose molecule"): from
+             the particle's edge to the water molecule's, fading as the molecule moves out of the shell and forming as one joins */
+          c.save(); c.strokeStyle = 'rgba(214,240,255,.95)'; c.lineWidth = 1.5; c.setLineDash([2.4, 2.6]); c.lineCap = 'round';
+          drawn.forEach(function (m) {
+            if (!(m.h > .05)) return;
+            var q = shells[m.s], dx = m.x - q.x, dy = m.y - q.y, e = Math.sqrt(dx * dx + dy * dy) || 1, from = EDGE[q.k] || q.r * .75, to = e - 11;
+            if (to - from < 3) return;
+            c.globalAlpha = m.h; c.beginPath(); c.moveTo(q.x + dx / e * from, q.y + dy / e * from); c.lineTo(q.x + dx / e * to, q.y + dy / e * to); c.stroke();
+          });
+          c.restore();
           /* the hydrogen bonds: dashed, in the gaps between the molecules, breaking and forming */
           c.strokeStyle = 'rgba(214,240,255,.95)'; c.lineWidth = 1.5; c.setLineDash([2.4, 2.6]);
           c.beginPath();
@@ -1102,7 +1116,10 @@
         if (k < 1) it.push(title('out', wet ? 'hi' : 'lo', 'Outside the cells: ' + (wet ? 'higher' : 'lower') + ' water potential', wet ? 'pure water' : 'concentrated solution', 0, W));
         else it.push(title('out', '', 'Outside the cells: ' + (wet ? 'pure water' : 'concentrated solution'), '', 0, W));
         if (k < 1 && plantWater() < .88) {
-          var ys = G.vac.map(function (p) { return p[1]; }), sy = lerp(Math.min.apply(null, ys), Math.max.apply(null, ys), .42), room = D.across(G.vac, sy, 14);
+          /* in the vacuole's widest band between three tenths and seven tenths of its height: its edge bends round the nucleus, and
+             a flaccid cell's sagging wall narrows its middle (at a fixed 42 % its name shrank to 11.7 px in a laptop window: check T) */
+          var ys = G.vac.map(function (p) { return p[1]; }), vy0 = Math.min.apply(null, ys), vy1 = Math.max.apply(null, ys), sy = vy0, room = [0, 0];
+          for (var f = .3; f < .701; f += .05) { var yy = lerp(vy0, vy1, f), rw = D.across(G.vac, yy, 14); if (rw[1] - rw[0] > room[1] - room[0]) { room = rw; sy = yy; } }
           it.push(spot('sap', wet ? 'lo' : 'hi', (wet ? 'Lower' : 'Higher') + ' water potential', (room[0] + room[1]) / 2, sy, room[1] - room[0]));
         }
         /* the cytoplasm: of the places on its lower right, the one whose line, straight down to its name, passes furthest

@@ -653,6 +653,10 @@
 
   /* ---------- the outline of a plant cell ----------
      A rounded box, as a list of points, so the wall and the shrinking contents can be worked out point by point. */
+  /* a box's sides bowed by k of its half-widths at their middles (k > 0 out, k < 0 in), and not at all at its corners */
+  function bend(pts, cx, cy, k) {
+    return pts.map(function (p) { var f = 1 + k * Math.pow(Math.cos(2 * p[2]), 2); return [cx + (p[0] - cx) * f, cy + (p[1] - cy) * f, p[2]]; });
+  }
   function boxPts(cx, cy, a, b, e, n) {
     var pts = [];
     for (var i = 0; i < n; i++) {
@@ -721,7 +725,13 @@
     /* the wall: rounder and stretched a little while the turgor pressure is on it (a few per cent: Daniel, 25 Nov 2026, "when it
        touches the cell wall ... it does adapt a little bit to the increase in pressure"); flaccid and plasmolysed alike, it relaxes */
     var bow = clamp((water - .55) / .45), e = lerp(5.4, 3.9, bow), ao = a * lerp(.962, 1.04, bow), bo = b * lerp(.962, 1.042, bow);
-    var outer = boxPts(o.x, o.y, ao, bo, e, 144), inner = boxPts(o.x, o.y, ao - W, bo - W, e, 144);
+    /* and its sides show it (Daniel, 9 Dec 2026, of the T3 worksheet's cells: "turgid means that ... there is like cell membrane
+       pushing against the cell wall, and so it should look a little bit different ... right now there's no difference apart from
+       the size of the vacuole, and I don't think that's enough"): turgid, the contents press each side a little outwards and it
+       curves out, the cell plump; flaccid, nothing presses, and the relaxed wall's sides sag a little inwards, the cell membrane
+       still against them; plasmolysed, the wall as relaxed as a flaccid one */
+    var side = lerp(-.09, .035, bow);
+    var outer = bend(boxPts(o.x, o.y, ao, bo, e, 144), o.x, o.y, side), inner = bend(boxPts(o.x, o.y, ao - W, bo - W, e, 144), o.x, o.y, side);
     var wob = function (th) { return Math.sin(th * 2 + S) * .5 + Math.sin(th * 5 + S * 2.3) * .32 + Math.sin(th * 3 - S) * .28; };
     var shrink = ease(pl);
     var mem = inner.map(function (p) {
@@ -791,7 +801,7 @@
       });
       vac = vac.map(function (p, i) { var k = far[i] / full[i]; return [o.x + (p[0] - o.x) * k, o.y + (p[1] - o.y) * k, p[2]]; });
     }
-    return { water: water, pl: pl, e: e, ao: ao, bo: bo, outer: outer, inner: inner, mem: mem, vac: vac, nuc: nuc, mitos: mitos };
+    return { water: water, pl: pl, e: e, ao: ao, bo: bo, side: side, outer: outer, inner: inner, mem: mem, vac: vac, nuc: nuc, mitos: mitos };
   }
   function plantCell(c, o) {
     var G = plantGeom(o), water = G.water, a = o.a, b = o.b, W = o.wall || 7, S = o.seed || 1, pl = G.pl, e = G.e, ao = G.ao, bo = G.bo;
@@ -801,7 +811,7 @@
     var lg = c.createLinearGradient(o.x - a, o.y - b, o.x + a, o.y + b);
     lg.addColorStop(0, C.wall0); lg.addColorStop(1, C.wall1);
     c.fillStyle = lg; c.fill(); c.strokeStyle = C.wallLo; c.lineWidth = 1; c.stroke();
-    polyPath(c, boxPts(o.x, o.y, ao - W * .5, bo - W * .5, e, 72)); c.strokeStyle = C.fibre; c.lineWidth = Math.max(.7, W * .14); c.stroke();
+    polyPath(c, bend(boxPts(o.x, o.y, ao - W * .5, bo - W * .5, e, 72), o.x, o.y, G.side)); c.strokeStyle = C.fibre; c.lineWidth = Math.max(.7, W * .14); c.stroke();
     /* inside the wall: the solution that has entered, once the membrane has separated */
     polyPath(c, inner); c.fillStyle = C.gap; c.fill();
     /* the contents: the cell membrane is the edge of the cytoplasm */
