@@ -387,7 +387,7 @@
   /* ==================================================================================== 3. Osmosis, step by step */
   L.add('osmosisfilm', Film({
     title: 'Osmosis, step by step',
-    aria: 'A partially permeable membrane between a dilute and a concentrated sucrose solution that start with equal volumes. Water molecules cross both ways, mostly through channel proteins, and more cross from the dilute side. Sucrose molecules cannot cross.',
+    aria: 'A partially permeable membrane between a dilute and a concentrated sucrose solution that start with equal volumes. Water molecules cross both ways, mostly through channel proteins and some between the lipids of the membrane, more slowly, and more cross from the dilute side. Sucrose molecules cannot cross.',
     pills: [['a', 'Water crossing →'], ['b', 'Water crossing ←'], ['n', 'Net movement:']],
     key: [['water', 'water molecule'], ['sucrose', 'sucrose molecule'], ['lipid', 'lipid of the membrane'], ['channel', 'channel protein for water'], ['net', 'net movement of water', [2, 3]]],
     notes: [['Only some of the water molecules are drawn: water fills all the space.']],
@@ -395,25 +395,30 @@
     M: [0, 7, 14, 24, 32],
     steps: [
       { t: 0, h: 'Two solutions, one membrane', p: [['ig', 'Here a membrane separates two **sucrose** solutions of **equal volume**: the left solution is dilute, the right solution concentrated.'], ['ig', 'The water around each particle is how it dissolves. Those water molecules swap places all the time; they are not used up.'], ['ib', 'The dilute solution is **hypotonic** to the concentrated solution, which is **hypertonic**. Solutions with equal solute concentrations are **isotonic** (D2.3.2).']] },
-      { t: 7, h: 'Water passes, sucrose does not', p: [['ig', 'Small **water molecules** pass through the membrane. **Sucrose** molecules are too large.', 'card'], ['ig', 'Follow the two ringed molecules: water molecules cross **in both directions**.'], ['ib', 'The membrane is **impermeable** to sucrose. In cells, water molecules cross mostly through **aquaporins**, channel proteins for water (B2.1.5).']] },
+      { t: 7, h: 'Water passes, sucrose does not', p: [['ig', 'Small **water molecules** pass through the membrane. **Sucrose** molecules are too large.', 'card'], ['ig', 'Follow the ringed molecules. One water molecule crosses through a **channel protein**, the blue protein; another crosses between the **lipids** of the membrane, more slowly. The sucrose molecule cannot cross.'], ['ig', 'Water molecules cross **in both directions**: most through the channel proteins, some between the lipids.'], ['ib', 'The membrane is **impermeable** to sucrose. In cells, water molecules cross mostly through **aquaporins**, channel proteins for water, by **facilitated diffusion** (B2.1.5). Water is **polar**, so the hydrophobic core of the **phospholipid bilayer** lets it through only slowly, but it is small enough to pass (B2.1.2).']] },
       { t: 14, h: 'More water crosses one way', p: [['ig', 'Look at the counts: more water molecules cross from the **dilute** solution to the **concentrated** solution than the other way.'], ['ig', 'Water molecules cross the membrane at **random** in both directions, but the solute cannot cross. So more water moves into the side with more dissolved particles.'], ['ig', 'This **net movement of water** is **osmosis**.', 'card'], ['ib', 'The net movement of water is into the higher **solute concentration** (B2.1.5).']] },
       { t: 24, h: 'The words for the exam', p: [['ig', 'The dilute solution has a **higher water potential**. The concentrated solution has a **lower water potential**.', 'card'], ['ig', 'Dissolved particles lower the water potential. The more particles, the lower it is, whatever they are.'], ['ig', 'Water moves **from higher to lower** water potential.'], ['ib', 'Give the direction with **solute concentration**, never "water concentration": water moves from **hypotonic** to **hypertonic** (D2.3.2). In the 0610 exam, write water potential.'], ['ibhl', '**Water potential** is the **potential energy** of water per unit volume, in kilopascals (**kPa**). Pure water at atmospheric pressure and 20 °C has the value 0, so a solution at atmospheric pressure has a negative value (D2.3.8). Water moves to where its potential energy is lower (D2.3.9).']] }
     ],
     make: function () {
-      var W = 560, H = 340, u = 26, base = { ab: 0, ba: 0, on: false }, CH = Sim.channels(lanes(H), 17, .006, 16, 1), ghosts = [];
+      /* water crosses mostly through the channel proteins and some between the lipids, more slowly (Daniel, 9 Dec 2026: "it is true
+         that most will diffuse through aquaporins, but some also diffuse through the partially permeable membrane"): a meeting with
+         the lipids lets one in 3 times in 100, and it crosses at six tenths of its pace, so about one crossing in seven is between
+         the lipids and about a fifth of the water seen inside the membrane is there (2 % before, one in 20 s; at 6 in 100 and half
+         its pace a third of it was there, as if as many crossed that way as through the channels: check D1) */
+      var W = 560, H = 340, u = 26, base = { ab: 0, ba: 0, on: false }, CH = Sim.channels(lanes(H), 17, .03, 16, 1), ghosts = [];
       var sim = Sim.make({
         seed: 21, w: W, h: H, hit: true,
         gate: { x: W / 2, hw: 2.5 * u, lane: CH.lane, /* the first channel is kept for the ringed water molecule while it crosses: one at a time, in single file */
                 pass: function (k, y, dir, s) { return k !== 'water' || ghosts.length && CH.lane(y) === CH.lines[0] ? 0 : CH.pass(y, dir, s); } },
-        kinds: { water: { n: [60, 28], speed: 84, through: 84, keep: [60, 28], r: 5.4 }, sucrose: { n: [3, 15], speed: 22, r: 22, solid: true } }
+        kinds: { water: { n: [60, 28], speed: 84, through: 84, lipidPace: .6, keep: [60, 28], r: 5.4 }, sucrose: { n: [3, 15], speed: 22, r: 22, solid: true } }
       });
       /* the counters start at zero when the step about crossing starts */
       function rules(t, s) {
         if (t < 7) base.on = false;
         else if (!base.on) { var x = s.crossed('water'); base.ab = x.ab; base.ba = x.ba; base.on = true; }
-        ghosts = t >= 7.2 && t < 14.6 ? [[followW(t), 5.4], [followS(t), 14]] : [];
+        ghosts = t >= 7.2 && t < 14.6 ? [[followW(t), 5.4], [followL(t), 5.4], [followS(t), 14]] : [];
       }
-      /* the two ringed molecules are solid too: the others move aside for them, and stay on their own side of the membrane */
+      /* the ringed molecules are solid too: the others move aside for them, and stay on their own side of the membrane */
       sim.onMove = function (s) {
         s.ghosts = ghosts.map(function (g) { return { cx: g[0][0], cy: g[0][1], r: g[1] }; });
         ghosts.forEach(function (g) {
@@ -428,10 +433,18 @@
           }
         });
       };
-      /* the two molecules to follow in step 2: one water molecule crosses, one sucrose molecule hits the membrane and moves away */
+      /* the molecules to follow in step 2: one water molecule crosses through a channel protein, another between the lipids, at
+         six tenths of its pace (the simulation's `lipidPace`), and one sucrose molecule hits the membrane and moves away */
       function followW(t) {
         var k = seg(t, 7.8, 12), x = lerp(W / 2 - 150, W / 2 + 122, k);
         return [x, CH.lines[0]];   /* straight along the line of a channel, at one speed, as a molecule that has hit nothing */
+      }
+      function followL(t) {
+        /* the same pace as the one in the channel up to the membrane and after it (65 px a second), six tenths of it between the
+           lipids: it reaches the membrane at 9.1 s, leaves it at 12.5 s and stops at 13.3 s, near the top, clear of the channels */
+        var x0 = W / 2 - 150, a = W / 2 - 2.5 * u, b = W / 2 + 2.5 * u, x1 = W / 2 + 122, v = (x1 - x0) / 4.2, t1 = 7.8 + (a - x0) / v, t2 = t1 + (b - a) / (v * .6), x;
+        if (t < t1) x = lerp(x0, a, seg(t, 7.8, t1)); else if (t < t2) x = lerp(a, b, seg(t, t1, t2)); else x = lerp(b, x1, seg(t, t2, t2 + (x1 - b) / v));
+        return [x, 70];
       }
       function followS(t) {
         /* straight to the membrane at one speed, off it (mirrored), and straight away */
@@ -448,12 +461,14 @@
             molsBy(c, sim, u, ['sucrose', 'water']);
             var f = seg(t, 7.2, 7.8) * (1 - seg(t, 14, 14.6));
             if (f > 0) {
-              var pw = followW(t), ps = followS(t);
+              var pw = followW(t), pl = followL(t), ps = followS(t);
               c.globalAlpha = f;
               D.mol(c, 'water', pw[0], pw[1], t * .8, u);
+              D.mol(c, 'water', pl[0], pl[1], t * .6 + 1, u);
               D.mol(c, 'sucrose', ps[0], ps[1], t * .3, u, null, null, false, null, D.clockAt(t, 3));
               c.strokeStyle = 'rgba(255,245,200,.95)'; c.lineWidth = 2;
               c.beginPath(); c.arc(pw[0], pw[1], 15, 0, D.TAU); c.stroke();
+              c.beginPath(); c.arc(pl[0], pl[1], 15, 0, D.TAU); c.stroke();
               c.beginPath(); c.arc(ps[0], ps[1], 24, 0, D.TAU); c.stroke();
               c.globalAlpha = 1;
             }

@@ -734,12 +734,15 @@
 
   /* ======================================================================= Osmosis */
   Views.add('osmo', function (spec, ctx) {
-    var W = 560, H = 340, u = 26, same = false, foc = null, arrowA = .35, CH = Sim.channels(MF.lanes(H), 17, .006, 16, 1);   /* about two water molecules a second cross, so some are seen in every channel (29 Nov 2026) */
+    /* about two water molecules a second cross, so some are seen in every channel (29 Nov 2026); since 9 Dec 2026 about one in seven
+       of them between the lipids, at six tenths of their pace, as in the osmosis film (Daniel: "some also diffuse through the
+       partially permeable membrane") */
+    var W = 560, H = 340, u = 26, same = false, foc = null, arrowA = .35, CH = Sim.channels(MF.lanes(H), 17, .03, 16, 1);
     function make(eq) {
       var nL = eq ? 44 : 60, nR = eq ? 44 : 28, sL = eq ? 10 : 3, sR = eq ? 10 : 15;
       return Sim.make({ seed: eq ? 17 : 21, w: W, h: H, hit: true,
         gate: { x: W / 2, hw: 2.5 * u, lane: CH.lane, pass: function (k, y, dir, q) { return k === 'water' ? CH.pass(y, dir, q) : 0; } },
-        kinds: { water: { n: [nL, nR], speed: 84, through: 84, keep: [nL, nR], r: 5.4 }, sucrose: { n: [sL, sR], speed: 22, r: 22, solid: true } } });
+        kinds: { water: { n: [nL, nR], speed: 84, through: 84, lipidPace: .6, keep: [nL, nR], r: 5.4 }, sucrose: { n: [sL, sR], speed: 22, r: 22, solid: true } } });
     }
     var sims = { a: make(false), b: make(true) };
     function cur() { return same ? sims.b : sims.a; }
@@ -781,7 +784,7 @@
       }
     };
     var V = MV({
-      scene: scene, lines: [0, 1], sides: 'in', aria: 'A partially permeable membrane between two solutions that start with equal volumes. Water molecules cross in both directions, mostly through channel proteins; sucrose molecules cannot cross.',
+      scene: scene, lines: [0, 1], sides: 'in', aria: 'A partially permeable membrane between two solutions that start with equal volumes. Water molecules cross in both directions, mostly through channel proteins and some between the lipids, more slowly; sucrose molecules cannot cross.',
       barLabel: 'The two solutions', buttons: [['diff', 'Dilute and concentrated'], ['same', 'The same solution on both sides']],
       read: [['a', 'Water crossing →'], ['b', 'Water crossing ←'], ['n', 'Net movement:']],
       key: { all: [['water', 'water molecule'], ['sucrose', 'sucrose molecule'], ['sucrose', 'solute molecule'], ['lipid', 'lipid of the membrane'], ['channel', 'channel protein for water'], ['net', 'net movement of water'], ['ways', 'crossing each way']],
@@ -794,7 +797,7 @@
     return {
       el: V.el, start: function () { V.start(); warm(); V.press(same ? 'same' : 'diff'); V.names(); V.paint(); }, stop: V.stop,
       say: 'Two solutions that start with equal volumes, with a partially permeable membrane between them',
-      credit: 'Only some of the water molecules are drawn: water fills all the space. True sizes beside each other.',
+      credit: 'Most water molecules cross through the channel proteins for water (blue), and some between the lipids of the membrane, more slowly. Only some of the water molecules are drawn: water fills all the space. True sizes beside each other.',
       focus: function (part) { foc = part || null; if (part === 'dilute' || part === 'wp' || part === 'def' || part === 'osm') { same = false; V.press('diff'); } V.names(); V.paint(); }
     };
   });
@@ -1311,7 +1314,7 @@
     var OX = ['oxygen', 'oxygen molecule'], MOVE = ['against', 'active transport of ions'], NETW = ['net', 'net movement of water'];
     var SETS = { ions: words(Root.KINDS.concat([Root.ENERGY, MOVE])), water: words([Root.ALL].concat(Root.WATER, [Root.ENERGY, NETW])), wet: words([Root.ALL, OX, Root.ENERGY, MOVE]) };
     var V = MV({
-      scene: scene, lines: [1, 1], sides: 'over', aria: 'The edge of a root hair cell in the soil. Protein carriers move nitrate, magnesium, potassium and phosphate ions from the soil water into the cell, using energy that mitochondria release. Water crosses the cell membrane through channel proteins in both directions, and more enters the cell than leaves it.',
+      scene: scene, lines: [1, 1], sides: 'over', aria: 'The edge of a root hair cell in the soil. Protein carriers move nitrate, magnesium, potassium and phosphate ions from the soil water into the cell, using energy that mitochondria release. Water crosses the cell membrane in both directions, through channel proteins and between the lipids, and more enters the cell than leaves it.',
       barLabel: 'What to show', buttons: [['ions', '1 · Mineral ions enter'], ['water', '2 · Water enters'], ['wet', 'Waterlogged soil']],
       read: [['o', 'Oxygen in the soil:'], ['r', 'Respiration:'], ['i', 'Ions absorbed:']],
       key: { all: Root.KINDS.concat([Root.ALL, OX], Root.WATER, [Root.ENERGY, MOVE, NETW]), sets: [SETS.ions, SETS.water, SETS.wet],
@@ -1338,12 +1341,13 @@
 
   /* ======================================================================= The three compared */
   Views.add('compare', function (spec, ctx) {
-    var W = 560, H = 340, u = 26, mode = 'diff', CH = Sim.channels(MF.lanes(H), 17, .006, 16, 1);
+    /* water through the channel proteins and, one crossing in seven, between the lipids at six tenths of its pace (as station 5's picture) */
+    var W = 560, H = 340, u = 26, mode = 'diff', CH = Sim.channels(MF.lanes(H), 17, .03, 16, 1);
     var sims = {
       diff: Sim.make({ seed: 1, w: W, h: H, hit: true, gate: { x: W / 2, hw: 2.5 * u, pass: function () { return .4; } },
         kinds: { oxygen: { n: [34, 8], speed: 62, through: 62, keep: [34, 8], r: 5 } } }),
       osmo: Sim.make({ seed: 21, w: W, h: H, hit: true, gate: { x: W / 2, hw: 2.5 * u, lane: CH.lane, pass: function (k, y, dir, q) { return k === 'water' ? CH.pass(y, dir, q) : 0; } },
-        kinds: { water: { n: [60, 28], speed: 84, through: 84, keep: [60, 28], r: 5.4 }, sucrose: { n: [3, 15], speed: 22, r: 22, solid: true } } })
+        kinds: { water: { n: [60, 28], speed: 84, through: 84, lipidPace: .6, keep: [60, 28], r: 5.4 }, sucrose: { n: [3, 15], speed: 22, r: 22, solid: true } } })
     };
     var car = carrierScene();
     var TXT = {

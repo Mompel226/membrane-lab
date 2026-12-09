@@ -45,7 +45,7 @@
                                       them: a particle turns off each bar as off the side of the box, and in the gaps the
                                       particles move and hit each other as anywhere, so they may come back, and a thicker
                                       wall is a longer way through)
-           kinds: { name: { n: [left, right, in the gaps of a wall of bars?], speed, through?, r?, keep? } }, margin?, hit?,
+           kinds: { name: { n: [left, right, in the gaps of a wall of bars?], speed, through?, lipidPace?, r?, keep? } }, margin?, hit?,
            clear?(x, y, r) → may a particle start here? (solid shapes of a scene's own, whose hits its onMove works out) }
      Without a gate there is one region, and n[0] particles of each kind. */
   function Sim(o) {
@@ -244,7 +244,9 @@
           var aw = (this.X[ah] - this.X[i]) * dir;
           if (aw > 0 && aw < 2 * rr + .5) go = false;
         }
-        if (go) this.X[i] += dir * (k.through || sp * .8) * DT;
+        /* between the lipids a kind may go more slowly than in a channel (`lipidPace`): water, a polar molecule, takes longer to
+           pass between the lipids than through a channel protein for water (Daniel, 9 Dec 2026) */
+        if (go) this.X[i] += dir * (k.through || sp * .8) * (this.LN[i] < 0 && k.lipidPace ? k.lipidPace : 1) * DT;
         if (this.LN[i] >= 0) this.Y[i] += (this.LN[i] - this.Y[i]) * .22;   /* in a channel: on its line; between the lipids: straight on */
         if (this.Y[i] < m) this.Y[i] = m; if (this.Y[i] > h - m) this.Y[i] = h - m;
         /* the far mouth is blocked while another particle is in front of it: it waits there */

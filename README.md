@@ -65,7 +65,7 @@ leaves its water to pass through a channel or a carrier, and water gathers round
 plant cell in a dilute solution is plump, its wall pressed a little outwards (turgid); in a concentrated one the relaxed wall
 sags a little inwards with the cell membrane still against it (flaccid), until the membrane leaves the wall (plasmolysed).
 Water crosses a cell membrane
-mostly through channel proteins, and a protein carrier is never open at both ends. In the root hair cell's picture four kinds of
+mostly through channel proteins and some of it between the lipids, more slowly, and a protein carrier is never open at both ends. In the root hair cell's picture four kinds of
 mineral ion enter, each only through the carrier of its own colour; then the water, and the counters show that more enters than leaves. A large title over each side says
 which has the higher concentration (red) or water potential and which the lower (blue), and a graph under the diffusion boxes
 shows each closed box level at its own concentration, with the drop exactly at the divider; once the divider lifts, the graph

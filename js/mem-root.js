@@ -16,7 +16,8 @@
      carrier; when none is near, one comes in from the soil above or below the picture. It enters the pocket, energy from a
      mitochondrion changes the carrier's shape, and the ion leaves on the other side. No ion crosses anywhere else, and a carrier is
      never open at both ends;
-   - water crosses both ways, through channel proteins; the net movement is what is left when the two are counted. The water molecules
+   - water crosses both ways, through channel proteins and, more slowly, between the lipids of the membrane's free end; the net
+     movement is what is left when the two are counted. The water molecules
      and their channels are drawn, and are in the model, only while the water is the subject: with all the molecules at once nothing is
      clear (his own words), and an ion must never turn off a molecule that is not drawn;
    - the far edge of the cell is open (MemSim `keep`): what is not needed there goes on to the rest of the plant, and the soil
@@ -38,7 +39,16 @@
   var W = 560, H = 330, W0 = 274, W1 = 286, MX = 313, HW = 27, IN = 340, UM = 8.8, U = 24;   /* the wall 274–286, then the membrane, 286–340 */
   /* the proteins of the membrane, from the top: a carrier, a channel, a carrier … Its lower end is free, for the arrows */
   var CARY = [28, 98, 168, 238], CHNY = [63, 133, 203, 273], KIND = ['nitrate', 'mg', 'phosphate', 'potassium'], ARROWS = [297, 316];
-  var CH = Sim.channels(CHNY, 10, 0, 9, 1), SITE = { nitrate: '#5E95F5', mg: '#8BE37A', phosphate: '#FFA63D', potassium: '#B98AF2' };
+  var CH = Sim.channels(CHNY, 10, .3, 9, 1), SITE = { nitrate: '#5E95F5', mg: '#8BE37A', phosphate: '#FFA63D', potassium: '#B98AF2' };
+  /* water crosses through the channel proteins and, more slowly, between the lipids (Daniel, 9 Dec 2026: "some also diffuse
+     through the partially permeable membrane"; until then only through the channels): here the lipids are the stretches clear of
+     the proteins, the membrane's free lower end, and as it is short a meeting there lets one in 3 times in 10 (at 6 in 100, 3 %
+     of the crossings were there, too few to see); a carrier (2.5 units each side of its middle, and
+     the water's own radius) lets no water through */
+  function waterPass(y, dir, q) {
+    if (CH.lane(y) < 0) for (var i = 0; i < CARY.length; i++) if (Math.abs(y - CARY[i]) < 2.5 * UM + 4) return 0;
+    return CH.pass(y, dir, q);
+  }
   /* WAIT: how long the energy takes to reach a carrier that holds an ion; TURN, BACK: how long its change of shape takes, and the change back;
      REST: how long a carrier waits, empty, for energy in waterlogged soil */
   var WAIT = .75, TURN = .6, BACK = .5, REST = [8, 14, 11, 17];
@@ -153,12 +163,12 @@
     }
     var REACH = [joined(4), joined(6.6)];
     function start(x, y, r) { return clear(x, y, r) && (x > IN || !!REACH[r > 5.2 ? 1 : 0][Math.round(x / G) + Math.round(y / G) * gw]); }
-    var kinds = { water: { n: [o.water[0] + EXTRA, o.water[1]], speed: 96, through: 130, keep: [999, o.water[1]], r: 4 } };
+    var kinds = { water: { n: [o.water[0] + EXTRA, o.water[1]], speed: 96, through: 130, lipidPace: .6, keep: [999, o.water[1]], r: 4 } };
     KIND.forEach(function (k) { kinds[k] = { n: [o.soil + RES, o.inside[0]], speed: 62, keep: [999, o.inside[1]], r: k === 'mg' ? 4 : k === 'potassium' ? 4.6 : 6.6, solid: true }; });
     kinds.oxygen = { n: [3, 0], speed: 62, r: 5, solid: true };          /* dissolved in the water of a waterlogged soil */
     var sim = Sim.make({
       seed: o.seed, w: W, h: H, margin: 12, hit: true, clear: start,
-      gate: { x: MX, hw: HW, lane: CH.lane, pass: function (k, y, dir, q) { return k === 'water' ? CH.pass(y, dir, q) : 0; } },
+      gate: { x: MX, hw: HW, lane: CH.lane, pass: function (k, y, dir, q) { return k === 'water' ? waterPass(y, dir, q) : 0; } },
       kinds: kinds
     });
     var kW = sim.kindIx('water'), kO = sim.kindIx('oxygen'), IX = KIND.map(function (k) { return sim.kindIx(k); });
@@ -242,7 +252,9 @@
         s.X[n] += s.VX[n] * sp; s.Y[n] += s.VY[n] * sp;
         if (s.VY[n] > 0 ? s.Y[n] > r + 4 : s.Y[n] < H - r - 4) s.PK[n] = 0; else push(s, n, r);
       } else if (s.PK[n] === 4) {
-        s.Y[n] += s.VY[n] * s.kinds[s.K[n]].speed * DT; s.X[n] += s.VX[n] * s.kinds[s.K[n]].speed * DT;
+        /* straight on out of the picture, but never over the membrane: an ion that leaves near it slides along its face (one
+           leaving up and to the left was drawn over the membrane's top end: check AC, 9 Dec 2026) */
+        s.Y[n] += s.VY[n] * s.kinds[s.K[n]].speed * DT; s.X[n] = Math.max(IN + rad(n), s.X[n] + s.VX[n] * s.kinds[s.K[n]].speed * DT);
         if (s.Y[n] < -rad(n) - 2 || s.Y[n] > H + rad(n) + 2) { s.PK[n] = 2; s.X[n] = -60; }
       } else if (!s.PK[n] && !s.TR[n] && !s.ED[n] && s.X[n] > IN + 14 && s.side[s.K[n]][1] > s.kinds[s.K[n]].keep[1]) {
         /* the cell goes on above and below the picture: one too many at its edge leaves there, straight on */
@@ -426,7 +438,7 @@
      enters by osmosis. All the processes go on all the time; each step shows the next one clearly. */
   L.add('rootfilm', Film({
     title: 'How mineral ions and water enter a root hair cell',
-    aria: 'The edge of a root hair cell in the soil. Protein carriers move nitrate, magnesium, potassium and phosphate ions from the soil water into the cell, using energy from mitochondria. The cell then holds many more ions than the soil water, so its water potential is lower, and water molecules cross the cell membrane through channel proteins in both directions, with more entering the cell than leaving it.',
+    aria: 'The edge of a root hair cell in the soil. Protein carriers move nitrate, magnesium, potassium and phosphate ions from the soil water into the cell, using energy from mitochondria. The cell then holds many more ions than the soil water, so its water potential is lower, and water molecules cross the cell membrane in both directions, through channel proteins and between the lipids, with more entering the cell than leaving it.',
     pills: [['s', 'Ions in the soil water:'], ['c', 'Ions in the cell:'], ['i', 'Water into the cell:'], ['o', 'Water out of the cell:']],
     key: KINDS.map(function (q) { return q.concat([[0, 1, 2]]); }).concat([ALL.concat([[3, 4]])], WATER.map(function (q) { return q.concat([[3, 4]]); }), [ENERGY.concat([[1, 2, 3, 4]]), ['against', 'active transport of ions', [1, 4]], ['net', 'osmosis: net movement of water', [3, 4]]]),
     notes: [['Only some ions and molecules are drawn, and much too large; the cell wall is much too thin.']],
@@ -436,7 +448,7 @@
       { t: 0, h: 'Why roots need active transport', p: [['ig', 'The **soil water** holds few **mineral ions**, and the root hair cell holds many.', 'card'], ['ig', 'The rings show each kind, one after another: **nitrate**, **magnesium**, **potassium** and **phosphate** ions.']] },
       { t: 8, h: 'Mineral ions enter', p: [['ig', '**Protein carriers** move the ions into the cell, **against the concentration gradient**, each kind through its own carrier. **Respiration** in the **mitochondria** releases the energy.'], ['ig', 'This is **active transport**.'], ['bey', 'Pumps make the inside of the cell **negative**, so positive magnesium ions can even enter with no active transport. In the exam, write active transport.']] },
       { t: 22, h: 'The cell has the lower water potential', p: [['ig', 'The ringed ions are **solutes**: the solution in the cell is now more **concentrated** than the soil water.'], ['ig', 'Dissolved particles lower the water potential. The more particles, the lower it is, whatever they are.'], ['ig', 'So the absorbed ions **lower the water potential** in the cell.'], ['ib', 'The soil water is **hypotonic** to the cytoplasm, so the net movement of water is into the cell (D2.3.3).']] },
-      { t: 29, h: 'Water enters', p: [['ig', 'Now the picture shows the water molecules, and a ring marks each one that crosses. Water molecules cross the **partially permeable** membrane in **both directions**; the ions do not.'], ['ig', 'More water molecules enter than leave. This **net movement of water**, from a **higher** to a **lower water potential**, is **osmosis**. Osmosis needs no energy from respiration.'], ['ib', 'Water crosses through **aquaporins**; the membrane is **impermeable** to the ions, so the **solute concentrations** remain different (B2.1.5).']] },
+      { t: 29, h: 'Water enters', p: [['ig', 'Now the picture shows the water molecules, and a ring marks each one that crosses. Water molecules cross the **partially permeable** membrane in **both directions**, most through the channel proteins and some between the lipids; the ions do not.'], ['ig', 'More water molecules enter than leave. This **net movement of water**, from a **higher** to a **lower water potential**, is **osmosis**. Osmosis needs no energy from respiration.'], ['ib', 'Water crosses mostly through **aquaporins**, and some between the phospholipids; the membrane is **impermeable** to the ions, so the **solute concentrations** remain different (B2.1.5).']] },
       { t: 41, h: 'Two processes at one membrane', p: [['ig', 'Water enters by **osmosis**, and mineral ions enter by **active transport**.', 'card'], ['ig', 'The cell continues to absorb ions, so the water potential in the cell remains **lower** than in the soil water, and water continues to enter.'], ['ig', 'The water and the ions then move through the root cortex cells to the **xylem**.']] }
     ],
     make: function () {
